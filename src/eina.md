@@ -20,6 +20,7 @@ import { getEmissionsIndicatorData, getIncomeIndicatorData, getEmissionsData } f
 import { getHoveredInfo, getTickColor, lowercaseFirstLetter, getRegionCardData } from './components/mapHelpers.js';
 import { qualifColorScheme, emissionsColorScheme } from './components/colors.js';
 import { InfoTooltip } from './components/infoTooltip.js';
+import { distributionChart, distributionScale, markerPosition } from './components/distributionChart.js';
 
 const REGION_CARD_TABLE_ROWS = 5;
 
@@ -192,6 +193,17 @@ const slider = rangeSlider(sliderElement, {
 function formatNumber(value, suffix = '') {
   const formatted = Number.isInteger(value) ? value.toString() : value.toFixed(2);
   return suffix ? `${formatted} ${suffix}` : formatted;
+}
+
+/**
+ * Formats an emissions indicator value with its units (total emissions shown in Gg).
+ * @param {Object} indicator - Emissions indicator metadata
+ * @param {number} value - Raw value
+ * @returns {string}
+ */
+function formatIndicatorValue(indicator, value) {
+  const scaled = indicator.value === 'total_emissions' ? value / 1000000 : value;
+  return formatNumber(scaled, indicator.units);
 }
 
 const _rangeTracker = { lowerShouldFlash: false, upperShouldFlash: false };
@@ -523,13 +535,6 @@ uiElements.forEach((element) => {
 
 <!--    Reactive listeners    -->
 
-<!-- Reactive: Toggles choropleth-specific controls visibility when map mode changes
-     Depends on: mapMode -->
-```js
-document.querySelector('.choropleth-controls')
-  ?.style.setProperty('display', mapMode === 'choropleth' ? '' : 'none');
-```
-
 <!-- Reactive: Toggles cluster-mode class on top card when map mode changes
      Depends on: mapMode -->
 ```js
@@ -632,6 +637,20 @@ const hoveredInfo = getHoveredInfo(hoveredPolygonId, currentDatasetIndex, datase
 ```
 
 ```js
+// Feature shown by the plot markers: the hovered one while hovering the map,
+// otherwise the clicked one (only if it belongs to the level being plotted).
+const markerInfo = (() => {
+  if (mapMode !== 'choropleth') return null;
+  const isHovering = hoveredPolygonId && !isMouseOverUI && !isMouseButtonPressed;
+  if (isHovering) return hoveredInfo;
+  if (clickedPolygonId && clickedPolygonLevel === currentDatasetIndex) {
+    return getHoveredInfo(clickedPolygonId, currentDatasetIndex, datasets, valuesByLevel, incomeIndicatorData, emissionsData, municipisDict, datasetLookup, incomeLookup, emissionsLookup);
+  }
+  return null;
+})();
+```
+
+```js
 const regionCardData = showRegionCard && clickedPolygonId && clickedPolygonLevel !== null
   ? getRegionCardData(
       clickedPolygonId,
@@ -700,7 +719,7 @@ function createSparkbarFormatter(indicatorKey, maxValue, allValues) {
 const modeToggleButtons = html`<div class="mode-tabs">
   <button class="mode-toggle-btn ${mapMode === 'choropleth' ? 'active' : ''}"
     onclick=${() => { setMapMode('choropleth'); if (mapLoaded) map.setMode('choropleth'); }}>
-    Coropletes
+    Territoris
   </button>
   <button class="mode-toggle-btn ${mapMode === 'cluster' ? 'active' : ''}"
     onclick=${() => { setMapMode('cluster'); if (mapLoaded) map.setMode('cluster'); }}>
@@ -784,6 +803,140 @@ ${hoveredPolygonId && !isMouseOverUI && !isMouseButtonPressed && mapMode === 'ch
 ${showClusterModal && clusterModalData ? clusterModal() : ''}
 
 ```js
+// Plot markers for the hovered / selected feature. Created once and updated in place,
+// so hovering the map never re-renders the choropleth card.
+const ARROW_SVG = `<svg class="distribution-marker-arrow" width="12" height="10" viewBox="0 0 12 10" aria-hidden="true">
+  <path d="M11 5H1.5M5 1L1 5l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
+const distributionMarkerEl = (() => {
+  const el = document.createElement('div');
+  el.className = 'distribution-marker';
+  el.hidden = true;
+  el.innerHTML = `
+    <span class="distribution-marker-rule"></span>
+    <span class="distribution-marker-text">
+      <span class="distribution-marker-name"></span>
+      <span class="distribution-marker-value-row">
+        ${ARROW_SVG}
+        <span class="distribution-marker-value"></span>
+      </span>
+    </span>`;
+  return el;
+})();
+
+const tickMarkerEl = (() => {
+  const el = document.createElement('div');
+  el.className = 'tick-marker';
+  el.hidden = true;
+  el.innerHTML = `
+    <span class="tick-marker-tick"></span>
+    <span class="tick-marker-text halo">
+      <span class="tick-marker-name"></span>
+      <span class="tick-marker-value"></span>
+    </span>`;
+  return el;
+})();
+
+/**
+ * Places a marker's text block beside its line: to the right by default, flipped to the
+ * left if it would overflow the right edge, truncated if neither side fits it.
+ * @param {HTMLElement} markerEl - Absolutely positioned marker (its parent is the plot wrapper)
+ * @param {HTMLElement} textEl - The marker's text block
+ * @param {number} pos - Marker position, 0–100 (% of the wrapper width)
+ * @param {number} [gap=4] - Distance between line and text (matches the CSS offset)
+ */
+function placeMarkerText(markerEl, textEl, pos, gap = 4) {
+  const wrapper = markerEl.parentElement;
+  markerEl.classList.remove('is-flipped');
+  textEl.style.maxWidth = 'none';
+  if (!wrapper) return;
+  const width = wrapper.clientWidth;
+  const lineX = (pos / 100) * width;
+  const spaceRight = width - lineX - gap;
+  const spaceLeft = lineX - gap;
+  const flip = textEl.offsetWidth > spaceRight && spaceLeft > spaceRight;
+  markerEl.classList.toggle('is-flipped', flip);
+  textEl.style.maxWidth = `${Math.max(0, flip ? spaceLeft : spaceRight)}px`;
+}
+
+const markerName = (info) => (info?.names ?? []).filter((n) => n !== '').join(' / ');
+```
+
+```js
+// The chart zooms to the income-filtered features (falls back to all if none are selected)
+const distributionRows = histogramData.length ? histogramData : emissionsData;
+const distributionMarkerScale = distributionScale(
+  emissionsIndicator,
+  distributionRows.map((d) => d.emissionsValue)
+);
+const distributionExtent = d3.extent(distributionRows, (d) => d.emissionsValue);
+
+// Tick plot spans every feature at the current level
+const incomeExtent = d3.extent(emissionsData, (d) => d.incomeValue);
+```
+
+```js
+// Distribution marker: rule + name/value, or an edge arrow when out of the zoomed domain
+{
+  const value = markerInfo?.emissionsData?.value;
+  const placement = markerInfo ? markerPosition(distributionMarkerScale, value) : null;
+
+  distributionMarkerEl.hidden = placement == null;
+
+  // Highlight the feature's class area (CSS dims the others while the marker shows)
+  const row = placement != null ? emissionsData[markerInfo.emissionsData.pos] : null;
+  const activeClass = row ? `distribution-class-${row.class}` : null;
+  distributionMarkerEl.parentElement
+    ?.querySelectorAll('.distribution-class')
+    .forEach((g) => g.classList.toggle('is-active', g.classList.contains(activeClass)));
+
+  if (placement != null) {
+    const { pos, side } = placement;
+    distributionMarkerEl.style.left = `${pos}%`;
+    distributionMarkerEl.querySelector('.distribution-marker-name').textContent = markerName(markerInfo);
+    distributionMarkerEl.querySelector('.distribution-marker-value').textContent =
+      formatIndicatorValue(emissionsIndicator, value);
+
+    const text = distributionMarkerEl.querySelector('.distribution-marker-text');
+    distributionMarkerEl.classList.toggle('is-below', side === 'below');
+    distributionMarkerEl.classList.toggle('is-above', side === 'above');
+    if (side) {
+      // Out of the chart's domain: text anchored to that edge, arrow beside the value
+      distributionMarkerEl.classList.remove('is-flipped');
+      const wrapper = distributionMarkerEl.parentElement;
+      text.style.maxWidth = wrapper ? `${wrapper.clientWidth}px` : 'none';
+    } else {
+      placeMarkerText(distributionMarkerEl, text, pos);
+    }
+  }
+}
+```
+
+```js
+// Tick plot marker: the feature's tick, thicker (CSS dims the rest of the plot while it shows)
+{
+  const value = markerInfo?.incomeData?.value;
+  const placement = markerInfo
+    ? markerPosition({ toX: (v) => v, domain: incomeExtent, isLog: false }, value)
+    : null;
+
+  tickMarkerEl.hidden = placement == null;
+  if (placement != null) {
+    const { pos } = placement;
+    const row = emissionsData[markerInfo.emissionsData.pos];
+    const inRange = value >= incomeRange[0] && value <= incomeRange[1];
+    tickMarkerEl.style.left = `${pos}%`;
+    tickMarkerEl.querySelector('.tick-marker-tick').style.background =
+      inRange && row ? getTickColor(row.class, emissionsIndicator) : '#b9b9b9';
+    tickMarkerEl.querySelector('.tick-marker-name').textContent = markerName(markerInfo);
+    tickMarkerEl.querySelector('.tick-marker-value').textContent = `${formatThousands(value)} €`;
+    placeMarkerText(tickMarkerEl, tickMarkerEl.querySelector('.tick-marker-text'), pos, 6);
+  }
+}
+```
+
+```js
 const clusterBody = (() => {
   const count = viewportStats?.count ?? 0;
   const mean = count > 0 ? viewportStats[clusterIndicator.statKey] : null;
@@ -801,7 +954,7 @@ const clusterBody = (() => {
     </div>
     <div class="cluster-row cluster-row--controls">
       <div class="choropleth-selector cluster-selector">
-        <p class="choropleth-selector-label">Pintat per</p>
+        <p class="choropleth-selector-label">Pintar per</p>
         ${clusterIndicatorSelect}
       </div>
       <div class="cluster-legend">
@@ -815,27 +968,6 @@ const clusterBody = (() => {
     </div>
   </div>`;
 })();
-
-// Clip the threshold legend swatches to a pill shape (ticks stay unclipped)
-const roundedLegend = (svg) => {
-  const rects = Array.from(svg.querySelectorAll('rect'));
-  if (!rects.length) return svg;
-  const x0 = d3.min(rects, (r) => +r.getAttribute('x'));
-  const x1 = d3.max(rects, (r) => +r.getAttribute('x') + +r.getAttribute('width'));
-  const y = +rects[0].getAttribute('y');
-  const h = +rects[0].getAttribute('height');
-  const id = `legend-clip-${Math.random().toString(36).slice(2)}`;
-  const ns = 'http://www.w3.org/2000/svg';
-  const clipPath = document.createElementNS(ns, 'clipPath');
-  clipPath.setAttribute('id', id);
-  const clipRect = document.createElementNS(ns, 'rect');
-  Object.entries({ x: x0, y, width: x1 - x0, height: h, rx: h / 2 })
-    .forEach(([k, v]) => clipRect.setAttribute(k, v));
-  clipPath.appendChild(clipRect);
-  svg.prepend(clipPath);
-  rects[0].parentNode.setAttribute('clip-path', `url(#${id})`);
-  return svg;
-};
 
 const choroplethBody = (() => {
   if (window._choroplethCollapsed === undefined) window._choroplethCollapsed = false;
@@ -851,96 +983,75 @@ const choroplethBody = (() => {
         </svg>
       </button>
       <div class="choropleth-collapsible">
-        <div class="choropleth-selectors-wrapper">
-          <div class="choropleth-selector">
-            <p class="choropleth-selector-label">Indicador d'emissions</p>
-            ${emissionsIndicatorSelect}
+        <!-- Socioeconomic indicator madlib -->
+        <div class="choropleth-madlib">
+          <span class="choropleth-madlib-label">Filtrar per</span>
+          ${incomeIndicatorSelect}
+        </div>
+        <!-- Slider + tick plot -->
+        <div class="choropleth-range">
+          ${sliderElement}
+          <div class="tick-plot">
+            ${resize((width) =>
+              Plot.plot({
+                width,
+                height: 40,
+                margin: 0,
+                x: { axis: null, domain: incomeExtent },
+                marks: [
+                  Plot.tickX(emissionsData, {
+                    x: "incomeValue",
+                    strokeOpacity: 0.5,
+                    stroke: (d) =>
+                      d.incomeValue >= incomeRange[0] && d.incomeValue <= incomeRange[1]
+                        ? getTickColor(d.class, emissionsIndicator)
+                        : "#d9d9d9"
+                  })
+                ]
+              })
+            )}
+            ${tickMarkerEl}
           </div>
-          <div class="choropleth-selector">
-            <p class="choropleth-selector-label">Indicador sociodemogràfic</p>
-            ${incomeIndicatorSelect}
+          <div class="distribution-ends">
+            <div class="distribution-end">
+              <span class="distribution-value">${formatThousands(incomeExtent[0])} €</span>
+              <span class="distribution-caption">${incomeIndicator.distributionLabels[0]}</span>
+            </div>
+            <div class="distribution-end distribution-end--right">
+              <span class="distribution-value">${formatThousands(incomeExtent[1])} €</span>
+              <span class="distribution-caption">${incomeIndicator.distributionLabels[1]}</span>
+            </div>
           </div>
         </div>
-        <!-- Choropleth controls: legend, histogram, slider, tick plot -->
-        <div class="card choropleth-controls">
-          <!-- Legend -->
-          <div class="choropleth-legend">
-            ${InfoTooltip(emissionsIndicator.info)}
-            <span class="choropleth-legend-label">${emissionsIndicator.name} (${emissionsIndicator.units})</span>
-            ${roundedLegend(Plot.legend({
-              color: {
-                type: "threshold",
-                domain: emissionsIndicatorData[currentDatasetIndex].thresholds,
-                range: emissionsIndicatorData[currentDatasetIndex].range,
-                tickFormat: (d) => {
-                  const value = emissionsIndicator.value === 'total_emissions' ? d / 1000000 : d;
-                  return formatNumber(value);
-                },
-                label: null,
-              },
-              height: 30,
-              marginTop: 4,
-              marginBottom: 16
-            }))}
+        <!-- Buildings indicator madlib -->
+        <div class="choropleth-madlib">
+          <span class="choropleth-madlib-label">Pintar per</span>
+          ${emissionsIndicatorSelect}
+          ${InfoTooltip(emissionsIndicator.info)}
+        </div>
+        <!-- Distribution -->
+        <div class="distribution">
+          ${resize((width) =>
+            distributionChart({
+              indicator: emissionsIndicator,
+              allValues: emissionsData.map((d) => d.emissionsValue),
+              filteredValues: histogramData.map((d) => d.emissionsValue),
+              thresholds: emissionsIndicatorData[currentDatasetIndex].thresholds,
+              colors: emissionsIndicatorData[currentDatasetIndex].range,
+              width
+            })
+          )}
+          ${distributionMarkerEl}
+          <div class="distribution-ends">
+            <div class="distribution-end">
+              <span class="distribution-value">${formatIndicatorValue(emissionsIndicator, distributionExtent[0])}</span>
+              <span class="distribution-caption">${emissionsIndicator.distributionLabels[0]}</span>
+            </div>
+            <div class="distribution-end distribution-end--right">
+              <span class="distribution-value">${formatIndicatorValue(emissionsIndicator, distributionExtent[1])}</span>
+              <span class="distribution-caption">${emissionsIndicator.distributionLabels[1]}</span>
+            </div>
           </div>
-          <!-- Histogram -->
-          ${resize((width) =>
-            Plot.plot({
-              height: 150,
-              color: {
-                type: "categorical",
-                domain: Array.from({ length: 7 }, (_, i) => i.toString()),
-                range: emissionsIndicator.colors
-              },
-              y: {
-                grid: true,
-                label: `Nombre de ${valuesByLevel[currentDatasetIndex].censusLevel}`,
-              },
-              x: {
-                domain: Array.from({ length: 7 }, (_, i) => i.toString()),
-                tickFormat: null,
-                tickSize: 0,
-                label: null
-              },
-              marks: [
-                Plot.barY(
-                  histogramData,
-                  Plot.groupX({
-                    y: "count",
-                    title: (d) => {
-                      const bins = emissionsIndicatorData[currentDatasetIndex].bins;
-                      const bin = bins[parseInt(d[0]?.class)];
-                      if (!bin) return '';
-                      const scale = emissionsIndicator.value === 'total_emissions' ? 1 / 1000000 : 1;
-                      return `${formatNumber(bin.x0 * scale)} – ${formatNumber(bin.x1 * scale)} ${emissionsIndicator.units}\n${d.length} ${valuesByLevel[currentDatasetIndex].censusLevel}`;
-                    }
-                  }, { x: "class", fill: "class", tip: true })
-                ),
-                Plot.ruleY([0])
-              ]
-            })
-          )}
-          <!-- Slider -->
-          ${sliderElement}
-          <!-- Tick plot -->
-          ${resize((width) =>
-            Plot.plot({
-              height: 80,
-              x: {
-                label: "Mitjana de la renda per unitat de consum (2022)"
-              },
-              marks: [
-                Plot.tickX(emissionsData, {
-                  x: "incomeValue",
-                  strokeOpacity: 0.5,
-                  stroke: (d) =>
-                    d.incomeValue >= incomeRange[0] && d.incomeValue <= incomeRange[1]
-                      ? getTickColor(d.class, emissionsIndicator)
-                      : "#d9d9d9"
-                })
-              ]
-            })
-          )}
         </div>
       </div>
     </div>
@@ -1004,7 +1115,7 @@ const mapTooltip = () => {
       <div class="mb-tip-row">
         <span>${emissionsIndicator.name}</span>
         <span>
-          ${hoveredInfo.emissionsData.value == null ? "—" : `${fmt(hoveredInfo.emissionsData.value)} ${emissionsIndicator.units}`}
+          ${hoveredInfo.emissionsData.value == null ? "—" : `${fmt(hoveredInfo.emissionsData.value)}${emissionsIndicator.units ? ` ${emissionsIndicator.units}` : ''}`}
         </span>
       </div>
       <div class="mb-tip-row">
@@ -1050,8 +1161,8 @@ const regionCard = () => {
   // Define indicators with their keys, labels, values, and units
   const indicatorsConfig = [
     { key: 'meanEmissions', label: 'Emissions mitjanes', value: indicators.meanEmissions, maxValue: indicatorMaxValues.meanEmissions, units: 'kg CO₂' },
-    { key: 'meanEnergyQual', label: 'Qualificació mitjana d\'energia', value: indicators.meanEnergyQual, maxValue: indicatorMaxValues.meanEnergyQual, units: '(escala 1-7)' },
-    { key: 'meanEmissionsQual', label: 'Qualificació mitjana d\'emissions', value: indicators.meanEmissionsQual, maxValue: indicatorMaxValues.meanEmissionsQual, units: '(escala 1-7)' },
+    { key: 'meanEnergyQual', label: 'Qualificació mitjana d\'energia', value: indicators.meanEnergyQual, maxValue: indicatorMaxValues.meanEnergyQual, units: '' },
+    { key: 'meanEmissionsQual', label: 'Qualificació mitjana d\'emissions', value: indicators.meanEmissionsQual, maxValue: indicatorMaxValues.meanEmissionsQual, units: '' },
     { key: 'meanPrimaryEnergy', label: 'Energia primària mitjana', value: indicators.meanPrimaryEnergy, maxValue: indicatorMaxValues.meanPrimaryEnergy, units: 'kWh' },
     { key: 'meanSurface', label: 'Superfície mitjana', value: indicators.meanSurface, maxValue: indicatorMaxValues.meanSurface, units: 'm²' },
     { key: 'meanCost', label: 'Cost anual mitjà', value: indicators.meanCost, maxValue: indicatorMaxValues.meanCost, units: '€' },

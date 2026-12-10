@@ -131,11 +131,13 @@ export function getEmissionsData(
   emissionsIndicatorData,
   valuesByLevel
 ) {
+  // Bins are [x0, x1) except the last, which also holds the maximum value
+  const bins = emissionsIndicatorData[datasetIndex].bins;
   const getEntryClass = (value) =>
-    emissionsIndicatorData[datasetIndex].bins
-      .findIndex((d) => {
-        return d.x0 != d.x1 ? value >= d.x0 && value < d.x1 : value >= d.x0;
-      })
+    bins
+      .findIndex((d, i) =>
+        i === bins.length - 1 ? value >= d.x0 && value <= d.x1 : value >= d.x0 && value < d.x1
+      )
       .toString();
 
   const valuesByClass = datasets[datasetIndex]

@@ -1,4 +1,3 @@
-import * as d3 from 'npm:d3';
 
 /**
  * Parses geographic codes to human-readable names.
@@ -111,17 +110,17 @@ export function getHoveredInfo(
 }
 
 /**
- * Creates a D3 threshold scale for tick colors.
+ * Maps an emissions class index to its colour (same class → colour mapping as the map
+ * and the distribution chart).
  *
- * @param {number} val - Value to map to color
+ * @param {number|string} val - Class index (0 = first class), as set by getEmissionsData
  * @param {Object} emissionsIndicator - Emissions indicator with colors property
  * @returns {string} Color hex code
  */
 export function getTickColor(val, emissionsIndicator) {
-  return d3.scaleThreshold(
-    Array.from({ length: 7 }, (_, i) => i),
-    emissionsIndicator.colors
-  )(val);
+  const colors = emissionsIndicator.colors;
+  const i = Math.max(0, Math.min(colors.length - 1, Number(val)));
+  return colors[i];
 }
 
 /**

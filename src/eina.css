@@ -580,7 +580,7 @@ label {
   font-weight: 700;
 }
 
-/* Mode tabs (Coropletes / Clústers) */
+/* Mode tabs (Territoris / Clústers) */
 .mode-tabs {
   display: flex;
 }
@@ -618,13 +618,12 @@ label {
   gap: 10px;
 }
 
-/* Indicator selectors: label column + underlined select */
-.choropleth-selectors-wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+/* Controls stack: first madlib through the distribution plot */
+.choropleth-collapsible {
+  padding: 6px 10px;
 }
 
+/* Cluster indicator selector: label + underlined select */
 .choropleth-selector {
   display: flex;
   align-items: center;
@@ -753,37 +752,270 @@ label {
   font-weight: 400;
 }
 
-/* Legend + histogram + slider + ticks box */
-.choropleth-controls {
+/* Madlib rows: "Pintar per [select] (i)" / "Filtrar per [select]" */
+.choropleth-madlib {
+  display: flex;
+  align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid #b9b9b9;
-  border-radius: 10px;
-  background: #fff;
-  color: var(--card-text);
 }
 
-/* Legend row: info icon + label + rounded threshold ramp */
-.choropleth-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  column-gap: 8px;
-  row-gap: 4px;
-  min-width: 0;
-}
-
-.choropleth-legend-label {
+.choropleth-madlib-label {
+  flex-shrink: 0;
+  font-size: 13px;
   font-weight: 700;
-  font-size: 0.85rem;
-  line-height: 18px;
+  line-height: normal;
+  white-space: nowrap;
   color: var(--card-text);
 }
 
-.choropleth-legend > svg {
+/* Select sizes to its text so the row reads as a sentence */
+.choropleth-madlib .choropleth-select {
+  flex: 0 1 auto;
+}
+
+/* Income slider + tick plot */
+.choropleth-range {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  color: var(--card-text);
+}
+
+/* Room for the 18px thumbs between slider and ticks */
+.choropleth-range > .range-slider {
+  margin: 9px 0 18px;
+}
+
+.tick-plot {
+  position: relative;
+}
+
+.tick-plot > svg,
+.tick-plot > div:not(.tick-marker) > svg {
+  display: block;
+  transition: opacity 0.15s ease;
+}
+
+/* Dim the other ticks while a feature is highlighted */
+.tick-plot:has(> .tick-marker:not([hidden])) > svg,
+.tick-plot:has(> .tick-marker:not([hidden])) > div:not(.tick-marker) > svg {
+  opacity: 0.2;
+}
+
+.tick-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  pointer-events: none;
+}
+
+.tick-marker[hidden] {
+  display: none;
+}
+
+.tick-marker-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -2px;
+  width: 4px;
+  border-radius: 1px;
+}
+
+/* Name + value beside the tick; flipped to its left near the right edge */
+.tick-marker-text {
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  white-space: nowrap;
+  color: var(--card-text);
+}
+
+.tick-marker.is-flipped .tick-marker-text {
+  left: auto;
+  right: 6px;
+  align-items: flex-end;
+}
+
+.tick-marker-name,
+.tick-marker-value {
   max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tick-marker-name {
+  font-size: 0.7rem;
+  line-height: 14px;
+}
+
+.tick-marker-value {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 17px;
+}
+
+/* Distribution chart + hover marker */
+.distribution {
+  position: relative;
+}
+
+.distribution > svg,
+.distribution > div:not(.distribution-marker) > svg {
+  display: block;
+}
+
+.distribution .distribution-class {
+  transition: opacity 0.15s ease;
+}
+
+/* Dim the other classes while a feature is highlighted (as in the tick plot) */
+.distribution:has(> .distribution-marker:not([hidden])):has(.distribution-class.is-active)
+  .distribution-class:not(.is-active) {
+  opacity: 0.2;
+}
+
+.distribution-marker {
+  position: absolute;
+  top: 0;
+  height: 128px; /* DISTRIBUTION_HEIGHT in distributionChart.js */
+  width: 0;
+  pointer-events: none;
+}
+
+.distribution-marker[hidden] {
+  display: none;
+}
+
+.distribution-marker-rule {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--card-text);
+}
+
+/* Name + value block: starts at the rule, or ends at it when flipped */
+.distribution-marker-text {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  white-space: nowrap;
+}
+
+.distribution-marker.is-flipped .distribution-marker-text {
+  left: auto;
+  right: 4px;
+  align-items: flex-end;
+}
+
+/* Out-of-domain value: no rule; arrow beside the value, pointing outwards */
+.distribution-marker-value-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.distribution-marker-arrow {
+  display: none;
+  flex-shrink: 0;
+  color: var(--card-text);
+}
+
+.distribution-marker.is-below .distribution-marker-rule,
+.distribution-marker.is-above .distribution-marker-rule {
+  display: none;
+}
+
+.distribution-marker.is-below .distribution-marker-arrow {
+  display: block;
+}
+
+.distribution-marker.is-above .distribution-marker-arrow {
+  display: block;
+  order: 1;
+  transform: rotate(180deg);
+}
+
+.distribution-marker.is-below .distribution-marker-text {
+  left: 0;
+}
+
+.distribution-marker.is-above .distribution-marker-text {
+  left: auto;
+  right: 0;
+  align-items: flex-end;
+}
+
+.distribution-marker-name,
+.distribution-marker-value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.distribution-marker-name,
+.distribution-caption {
+  font-size: 0.7rem;
+  line-height: 14px;
+  color: #6b6b6b;
+}
+
+.distribution-marker-value,
+.distribution-value {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 17px;
+  color: var(--card-text);
+}
+
+/* Min / max annotations under the baseline */
+.distribution-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 0;
+}
+
+/* Short tick under each end of the curve, tying it to its label */
+.distribution-end {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 8px;
+}
+
+.distribution-end::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 6px;
+  background: var(--card-text);
+}
+
+.distribution-end--right {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.distribution-end--right::before {
+  left: auto;
+  right: 0;
 }
 
 /* Info tooltip (popup is appended to <body>) */
@@ -1249,23 +1481,22 @@ a.cluster-modal-ref {
     font-weight: 700;
   }
 
-  /* Legend: keep label + ramp on one row; label wraps, ramp shrinks */
-  .choropleth-legend {
-    flex-wrap: nowrap;
-    align-items: center;
+  .choropleth-madlib-label {
+    font-size: 11px;
   }
 
-  .choropleth-legend-label {
-    flex: 1 1 0;
-    min-width: 0;
+  .distribution-marker-name,
+  .tick-marker-name,
+  .distribution-caption {
     font-size: 10px;
-    line-height: 13px;
+    line-height: 12px;
   }
 
-  .choropleth-legend > svg {
-    flex: 0 0 auto;
-    width: 150px;
-    height: auto;
+  .distribution-marker-value,
+  .tick-marker-value,
+  .distribution-value {
+    font-size: 11px;
+    line-height: 14px;
   }
 
   .choropleth-select-trigger,
@@ -1385,11 +1616,13 @@ a.cluster-modal-ref {
     overflow: hidden;
     max-height: 2000px;
     margin-top: 10px;
-    transition: max-height 0.3s ease, margin-top 0.3s ease;
+    transition: max-height 0.3s ease, margin-top 0.3s ease, padding 0.3s ease;
   }
 
   .choropleth-collapsible.is-collapsed {
     max-height: 0;
     margin-top: 0;
+    padding-top: 0;
+    padding-bottom: 0;
   }
 }
