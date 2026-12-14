@@ -522,6 +522,24 @@ label {
   color: var(--card-text);
 }
 
+/* Counts are per property (latest certificate); link to the methodology */
+.dedup-note {
+  display: block;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--card-text);
+  opacity: 0.75;
+}
+
+.dedup-note a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.cluster-zone-stats .dedup-note {
+  margin-top: -6px;
+}
+
 .region-card-wrapper thead th {
   font-weight: 700;
 }

@@ -24,6 +24,7 @@ npm run deploy     # Deploy to Observable
 1. **Raw data** in `src/data/` (generated weekly by `.github/workflows/data-processing.yml`):
    - `certificats-points.parquet` — Individual certificates with coordinates and qualifications
    - Aggregated JSON by level: `seccen_aggregates.json` (census sections), `mun_aggregates.json` (municipalities), `com_aggregates.json` (regions)
+   - Aggregates and points are **deduplicated per property** (latest valid certificate, `assign_property_key` / `keep_latest_per_property` in `scripts/data_processing.py`), so the choropleth and the cluster map count the same entries. Rules are documented in `src/metodologia.md`; each run's counts go to `dedup_stats.json`, which that page loads.
 
 2. **Components** in `src/components/`:
    - `map/mapBase.js` — `MapBase` class: initializes Mapbox GL map instance

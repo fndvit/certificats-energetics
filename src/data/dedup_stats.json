@@ -1,0 +1,19 @@
+{
+  "run_date": "2026-12-14",
+  "latest_certificate_date": "2026-11-28",
+  "raw_certificates": 1342592,
+  "certificates_after_cleaning": 1285955,
+  "per_reference": 1120730,
+  "per_property": 1177871,
+  "removed_as_recertifications": 108084,
+  "references_unit_0002_plus": 899084,
+  "references_unit_0001": 398755,
+  "references_parcel_only": 21040,
+  "references_invalid": 40,
+  "references_missing": 0,
+  "rule2_references_split": 1007,
+  "rule3_blank_unit_filled": 4143,
+  "rule4_block_certificates": 28588,
+  "rule5_area_subunits_created": 8525,
+  "rule6_sibling_merges": 1973
+}

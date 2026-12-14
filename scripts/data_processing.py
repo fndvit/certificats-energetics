@@ -256,6 +256,9 @@ def cast_columns(df: pd.DataFrame) -> pd.DataFrame:
     unparseable = df["data_entrada"].isna()
     logger.info("Dropping %d rows with an unparseable data_entrada", unparseable.sum())
     df = df[~unparseable]
+    # Keep the exact day for deduplication ("certified on the same day" rules
+    # in assign_property_key); it is dropped before saving.
+    df["data_entrada_dia"] = df["data_entrada"].dt.normalize()
     df["data_entrada"] = df["data_entrada"].dt.to_period("M").dt.to_timestamp()
 
     # Drop the ~24 records that did not match any census section polygon
@@ -424,6 +427,354 @@ def regenerate_codes(
     df["provincia"] = df["codi_provincia"].map(provincies_dict)
 
     return df
+
+
+# ---------------------------------------------------------------------------
+# Deduplication per property
+#
+# The register lists certificates, not properties: a property can be
+# certified several times, and some cadastral references cover several
+# dwellings. These functions give each certificate a ``property_key`` and keep
+# the latest certificate per key. The rules, the evidence behind them and the
+# direction of each known error are documented in src/metodologia.md
+# ("Deduplicació de certificats"); keep both in step.
+# ---------------------------------------------------------------------------
+
+CADASTRAL_CHECK_WEIGHTS = [13, 15, 12, 5, 4, 17, 9, 21, 3, 7, 1]
+CADASTRAL_CHECK_LETTERS = "MQWERTYUIOPASDFGHJKLBZX"
+
+# us_edifici values (after group_same_meaning_values) for whole-block certificates
+BLOC_US_EDIFICI = {"Bloc d'habitatges", "Bloc d'habitatges plurifamiliar"}
+
+# Two floor areas are "the same property" if they differ by at most this share
+AREA_TOLERANCE = 0.10
+
+# Floor (pis) spellings mapped to one canonical token
+FLOOR_VARIANTS = {
+    "BX": ["BX", "BJ", "B", "BAIX", "BAIXOS", "BAJO", "BAJOS", "PB", "0", "LOC", "LOCAL"],
+    "EN": ["EN", "ENT", "ENTL", "ENTRESOL", "ENTLO", "ENTRESUELO"],
+    "PR": ["PR", "PRAL", "PPAL", "PRINCIPAL"],
+    "AT": ["AT", "ATIC", "ATICO"],
+}
+_FLOOR_LOOKUP = {v: canonical for canonical, vs in FLOOR_VARIANTS.items() for v in vs}
+
+# Ordinal suffixes written after a number (1r, 2n, 3er, 4t, 6è, 1a, 2º, 2ª...)
+_ORDINAL_RE = re.compile(r"^(\d+)(?:ERA|ERO|ER|ND|NA|NO|R|N|T|E|A|O)$")
+
+# Helper columns used only by the deduplication; dropped before saving
+DEDUP_HELPER_COLUMNS = ["escala", "pis", "porta", "num_cas", "data_entrada_dia", "property_key"]
+
+
+def _cadastral_char_value(char: str) -> int:
+    """Value of one reference character for the check-character sum."""
+    if char.isdigit():
+        return int(char)
+    if char == "Ñ":
+        return 15
+    offset = ord(char) - ord("A")
+    # A–N -> 1–14, O–Z -> 16–27 (15 is Ñ)
+    return offset + 1 if char <= "N" else offset + 2
+
+
+def _cadastral_ref_is_valid(ref: str) -> bool:
+    """Check the two control characters of a 20-character cadastral reference.
+
+    Catastro algorithm: chars 1–7 + 15–18 give the first control character and
+    chars 8–14 + 15–18 the second. Each set of 11 characters is weighted by
+    ``CADASTRAL_CHECK_WEIGHTS``; the sum mod 23 indexes
+    ``CADASTRAL_CHECK_LETTERS``.
+    """
+    if len(ref) != 20 or not re.fullmatch(r"[0-9A-ZÑ]{18}[A-Z]{2}", ref):
+        return False
+    unit = ref[14:18]
+    for part, control in ((ref[0:7] + unit, ref[18]), (ref[7:14] + unit, ref[19])):
+        total = sum(w * _cadastral_char_value(c) for w, c in zip(CADASTRAL_CHECK_WEIGHTS, part))
+        if CADASTRAL_CHECK_LETTERS[total % 23] != control:
+            return False
+    return True
+
+
+def _canonical_floor(token: str) -> str:
+    """Map ground-floor, entresòl, principal and àtic spellings to one token."""
+    return _FLOOR_LOOKUP.get(token, token)
+
+
+def _normalize_unit_field(value, is_floor: bool) -> str:
+    """Normalize a floor (pis) or door (porta) value for comparison.
+
+    Uppercase, strip accents and punctuation, drop ordinal suffixes after
+    digits and leading zeros (``06`` and ``6è`` both become ``6``). Floor values
+    also go through ``_canonical_floor``. Blank or missing values give ``""``.
+    """
+    if value is None or (isinstance(value, float) and pd.isna(value)) or value is pd.NA:
+        return ""
+    text = unicodedata.normalize("NFKD", str(value))
+    text = "".join(c for c in text if not unicodedata.combining(c)).upper()
+    tokens = re.split(r"[^0-9A-Z]+", text)
+    out = []
+    for token in tokens:
+        if not token:
+            continue
+        match = _ORDINAL_RE.match(token)
+        if match:
+            token = match.group(1)
+        if token.isdigit():
+            token = str(int(token))
+        if is_floor:
+            token = _canonical_floor(token)
+        out.append(token)
+    return "".join(out)
+
+
+def _normalize_unique(series: pd.Series, is_floor: bool) -> pd.Series:
+    """Apply ``_normalize_unit_field`` once per distinct value."""
+    values = series.astype(object)
+    mapping = {v: _normalize_unit_field(v, is_floor) for v in values.dropna().unique()}
+    return values.map(mapping).fillna("").astype(object)
+
+
+def _areas_close(a, b) -> bool:
+    """True when two floor areas differ by at most ``AREA_TOLERANCE``.
+
+    A missing area can't tell properties apart, so it counts as close.
+    """
+    if pd.isna(a) or pd.isna(b):
+        return True
+    high = max(a, b)
+    return high == 0 or abs(a - b) <= AREA_TOLERANCE * high
+
+
+def _split_by_area(df: pd.DataFrame, candidates: pd.Series) -> tuple[pd.Series, int]:
+    """Rule 5: split keys with a blank floor/door that have 2+ certificates on one day.
+
+    Certificates are visited in date order. Each one joins an existing
+    sub-unit when its floor area is within ``AREA_TOLERANCE`` of the sub-unit
+    and the sub-unit has no certificate on that day; otherwise it starts a new
+    sub-unit (``key~n``). When unsure, certificates stay separate.
+
+    Returns the updated ``property_key`` series and the number of sub-units
+    created.
+    """
+    keys = df["property_key"].copy()
+    subset = df.loc[candidates, ["property_key", "data_entrada_dia", "metres_cadastre"]]
+    same_day = subset.duplicated(["property_key", "data_entrada_dia"], keep=False)
+    affected = subset.loc[same_day, "property_key"].unique()
+    subset = subset[subset["property_key"].isin(affected)].sort_values(
+        "data_entrada_dia", kind="stable"
+    )
+
+    created = 0
+    for key, rows in subset.groupby("property_key", sort=False):
+        subunits: list[list] = []  # [latest area, set of days]
+        for idx, day, area in zip(rows.index, rows["data_entrada_dia"], rows["metres_cadastre"]):
+            for n, subunit in enumerate(subunits):
+                if day not in subunit[1] and _areas_close(subunit[0], area):
+                    subunit[0] = area if pd.notna(area) else subunit[0]
+                    subunit[1].add(day)
+                    break
+            else:
+                n = len(subunits)
+                subunits.append([area, {day}])
+            if n:
+                keys.at[idx] = f"{key}~{n}"
+        created += len(subunits) - 1
+    return keys, created
+
+
+def _merge_into_sibling_units(
+    df: pd.DataFrame, low_mask: pd.Series, high_mask: pd.Series
+) -> tuple[pd.Series, int]:
+    """Rule 6: divided parcels.
+
+    A ``0001`` certificate whose parcel (first 14 characters) also has
+    ``0002``+ references, and whose floor/door matches the floor/door of
+    exactly one of those sibling properties, takes the sibling's key: it is a
+    flat certified under the first unit's reference. With several matching
+    siblings it stays separate.
+
+    Returns the updated ``property_key`` series and the number of
+    certificates merged.
+    """
+    keys = df["property_key"].copy()
+    siblings = (
+        df.loc[high_mask, ["parcel", "unit", "property_key"]]
+        .drop_duplicates()
+        .groupby(["parcel", "unit"])["property_key"]
+        .agg(["nunique", "first"])
+    )
+    siblings = siblings[siblings["nunique"] == 1]["first"].rename("sibling_key")
+    if siblings.empty:
+        return keys, 0
+
+    low = df.loc[low_mask, ["parcel", "unit"]]
+    matched = low.join(siblings, on=["parcel", "unit"])["sibling_key"].dropna()
+    keys.loc[matched.index] = matched
+    return keys, len(matched)
+
+
+def assign_property_key(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Give each certificate a ``property_key`` (rules 1–6, see src/metodologia.md).
+
+    1. Normalize the reference (uppercase, no spaces) and validate its control
+       characters. Certificates without a reference are each their own
+       property (``NOREF#<num_cas>``).
+    2. Unit code ``0002`` or higher: the key is the reference. Exception: if
+       two certificates on the same day have different floor/door and floor
+       areas more than 10% apart, the whole reference is split by floor/door.
+    3. Unit code ``0000``/``0001``, 14-character (parcel-only) or invalid
+       references: the key is ``ref#floor|door`` (``escala`` ignored). A blank
+       floor/door takes the reference's only non-blank one, if there is
+       exactly one.
+    4. Whole-block certificates get ``ref#BLOC``.
+    5. Keys with a blank floor/door and 2+ certificates on the same day are
+       split by floor area (``_split_by_area``).
+    6. Divided parcels: ``0001`` flats matching a sibling ``0002``+ property
+       are merged into it (``_merge_into_sibling_units``).
+
+    Requires ``us_edifici`` to be already unified (``group_same_meaning_values``)
+    and the ``data_entrada_dia`` column from ``cast_columns``.
+
+    Returns:
+        ``(df, stats)``: the DataFrame with ``property_key`` and ``ref_norm``
+        columns, and a dict of per-rule counters.
+    """
+    logger.info("Assigning property keys...")
+    df = df.copy()
+
+    ref = (
+        df["referencia_cadastral"]
+        .astype("string")
+        .str.upper()
+        .str.replace(r"\s+", "", regex=True)
+    ).astype(object)
+    ref = ref.where(ref.notna() & (ref != ""), None)
+    df["ref_norm"] = ref
+    ref_text = ref.fillna("")  # for string concatenation
+
+    # Rule 1: classify references
+    has_ref = ref.notna()
+    validity = {r: _cadastral_ref_is_valid(r) for r in ref.dropna().unique()}
+    valid = ref.map(validity).eq(True)
+    length = ref.str.len()
+    unit_code = ref.str[14:18]
+    unit_low = valid & unit_code.isin(["0000", "0001"])
+    unit_high = valid & ~unit_low
+    parcel_only = has_ref & ~valid & (length == 14)
+    invalid = has_ref & ~valid & ~parcel_only
+    logger.info(
+        "References: %d unit 0002+, %d unit 0000/0001, %d parcel-only (14 chars), "
+        "%d invalid, %d missing",
+        unit_high.sum(), unit_low.sum(), parcel_only.sum(), invalid.sum(), (~has_ref).sum(),
+    )
+
+    pis = _normalize_unique(df["pis"], is_floor=True)
+    porta = _normalize_unique(df["porta"], is_floor=False)
+    unit = (pis + "|" + porta).where((pis != "") | (porta != ""), "")
+    is_bloc = df["us_edifici"].isin(BLOC_US_EDIFICI)
+
+    # Rule 2 exception: same-day certificates of a 0002+ reference with
+    # different floor/door and clearly different floor areas
+    probe = pd.DataFrame(
+        {
+            "ref": ref,
+            "day": df["data_entrada_dia"],
+            "unit": unit,
+            "area": df["metres_cadastre"],
+        }
+    )[unit_high & ~is_bloc & (unit != "")]
+    by_day = probe.groupby(["ref", "day"]).agg(
+        units=("unit", "nunique"), area_min=("area", "min"), area_max=("area", "max")
+    )
+    split_high = by_day[
+        (by_day["units"] > 1)
+        & (by_day["area_max"] - by_day["area_min"] > AREA_TOLERANCE * by_day["area_max"])
+    ].index.get_level_values("ref").unique()
+    split_high_mask = unit_high & ref.isin(split_high)
+
+    # Rule 3: split by floor/door; fill a blank floor/door when the reference
+    # has exactly one non-blank one
+    split_mask = (unit_low | parcel_only | invalid | split_high_mask) & ~is_bloc
+    nonblank = pd.DataFrame({"ref": ref, "unit": unit})[split_mask & (unit != "")]
+    unit_counts = nonblank.groupby("ref")["unit"].agg(["nunique", "first"])
+    only_unit = unit_counts.loc[unit_counts["nunique"] == 1, "first"]
+    fill = split_mask & (unit == "") & ref.isin(only_unit.index)
+    unit = unit.where(~fill, ref.map(only_unit))
+    df["unit"] = unit
+
+    num_cas = df["num_cas"].astype(object)
+    noref_ids = num_cas.where(num_cas.notna(), pd.Series(df.index, index=df.index).map("row{}".format))
+    key = ref.astype(object)  # rule 2: unit 0002+ keeps the reference
+    key = key.where(~split_mask, ref_text + "#" + unit)  # rule 3
+    key = key.where(~(is_bloc & has_ref), ref_text + "#BLOC")  # rule 4
+    key = key.where(has_ref, "NOREF#" + noref_ids.astype(str))  # rule 1
+    df["property_key"] = key
+
+    # Rule 5: residual split of keys with no floor/door, by floor area
+    blank_unit_rows = has_ref & (unit == "")
+    keys_all_blank = (
+        pd.DataFrame({"key": key, "blank": blank_unit_rows})[has_ref]
+        .groupby("key")["blank"]
+        .all()
+    )
+    keys_all_blank = keys_all_blank[keys_all_blank].index
+    candidates = has_ref & key.isin(keys_all_blank)
+    df["property_key"], area_splits = _split_by_area(df, candidates)
+
+    # Rule 6: divided parcels
+    df["parcel"] = ref_text.str[:14]
+    df["property_key"], sibling_merges = _merge_into_sibling_units(
+        df,
+        low_mask=unit_low & ~is_bloc & (unit != ""),
+        high_mask=unit_high & ~is_bloc & (unit != ""),
+    )
+    df = df.drop(columns=["unit", "parcel"])
+
+    stats = {
+        "references_unit_0002_plus": int(unit_high.sum()),
+        "references_unit_0001": int(unit_low.sum()),
+        "references_parcel_only": int(parcel_only.sum()),
+        "references_invalid": int(invalid.sum()),
+        "references_missing": int((~has_ref).sum()),
+        "rule2_references_split": int(len(split_high)),
+        "rule3_blank_unit_filled": int(fill.sum()),
+        "rule4_block_certificates": int((is_bloc & has_ref).sum()),
+        "rule5_area_subunits_created": int(area_splits),
+        "rule6_sibling_merges": int(sibling_merges),
+    }
+    logger.info("Property-key rule counters: %s", stats)
+    return df, stats
+
+
+def keep_latest_per_property(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Rule 7: keep the latest certificate per ``property_key``.
+
+    Sorting by the exact entry day is stable, so certificates entered on the
+    same day keep the source order and the last one wins. Logs the number of
+    certificates, of distinct references (each certificate without a
+    reference counted separately) and of properties, all on the same frame.
+    """
+    logger.info("Keeping the latest certificate per property...")
+    certificates = len(df)
+    has_ref = df["ref_norm"].notna()
+    per_reference = int(df.loc[has_ref, "ref_norm"].nunique() + (~has_ref).sum())
+
+    df = (
+        df.sort_values("data_entrada_dia", kind="stable")
+        .drop_duplicates("property_key", keep="last")
+        .sort_index()
+        .drop(columns=["ref_norm"])
+    )
+    stats = {
+        "certificates_after_cleaning": certificates,
+        "per_reference": per_reference,
+        "per_property": len(df),
+        "removed_as_recertifications": certificates - len(df),
+    }
+    logger.info(
+        "Certificates: %d, latest per reference: %d, latest per property: %d",
+        certificates, per_reference, len(df),
+    )
+    return df, stats
 
 
 def encode_categorical_columns(
@@ -642,7 +993,7 @@ def aggregate_by_level(df: pd.DataFrame, level: str) -> pd.DataFrame:
 
 def process_certificates_dataset(
     df: pd.DataFrame, municipi_dict: dict
-) -> tuple[pd.DataFrame, dict]:
+) -> tuple[pd.DataFrame, dict, dict]:
     """Run the full cleaning pipeline on the raw certificates DataFrame.
 
     Steps (in order):
@@ -653,12 +1004,17 @@ def process_certificates_dataset(
     5. Cast types and apply domain rules.
     6. Re-derive geographic codes from MUNDISSEC.
     7. Unify equivalent label variants.
-    8. Remove statistical outliers in emissions.
-    9. Label-encode categorical columns.
+    8. Assign a per-property key (``assign_property_key``).
+    9. Collapse rare categories into 'Altres'.
+    10. Remove statistical outliers in emissions.
+    11. Keep the latest valid certificate per property, then drop the
+        deduplication helper columns.
+    12. Label-encode categorical columns.
 
     Returns:
-        A tuple ``(cleaned_df, label_mapping)``.
+        A tuple ``(cleaned_df, label_mapping, dedup_stats)``.
     """
+    raw_certificates = len(df)
     clean_df = (
         df.pipe(delete_nas)
         .pipe(generate_mundissec)
@@ -668,11 +1024,27 @@ def process_certificates_dataset(
         .pipe(regenerate_codes, municipi_dict, PROVINCIES_DICT)
         .pipe(normalize_text_encoding)
         .pipe(group_same_meaning_values, SAME_MEANING_VALUES)
-        .pipe(collapse_to_top_n, COLLAPSE_ALTRES_VALUES, COLLAPSE_TO_TOP_N)
-        .pipe(remove_outliers)
     )
+    clean_df, key_stats = assign_property_key(clean_df)
+    clean_df = clean_df.pipe(
+        collapse_to_top_n, COLLAPSE_ALTRES_VALUES, COLLAPSE_TO_TOP_N
+    ).pipe(remove_outliers)
+    latest_date = clean_df["data_entrada_dia"].max()
+    clean_df, latest_stats = keep_latest_per_property(clean_df)
+    clean_df = clean_df.drop(columns=DEDUP_HELPER_COLUMNS)
 
-    return encode_categorical_columns(clean_df, CATEGORICAL_COLUMNS_TO_ENCODE)
+    dedup_stats = {
+        "run_date": pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%d"),
+        "latest_certificate_date": latest_date.strftime("%Y-%m-%d"),
+        "raw_certificates": raw_certificates,
+        **latest_stats,
+        **key_stats,
+    }
+
+    clean_df, label_mapping = encode_categorical_columns(
+        clean_df, CATEGORICAL_COLUMNS_TO_ENCODE
+    )
+    return clean_df, label_mapping, dedup_stats
 
 
 def get_aggregated_datasets(
@@ -722,14 +1094,20 @@ def save_data(
     label_mapping: dict,
     aggregated_datasets: list[pd.DataFrame],
     municipi_dict: dict,
+    dedup_stats: dict,
 ) -> None:
     """Persist all output files to ``src/data/``.
 
+    ``certificates`` is already one row per property (latest valid
+    certificate), see ``keep_latest_per_property``.
+
     Files written:
-    - ``certificats.parquet`` — full cleaned certificates dataset.
+    - ``certificats.parquet`` — cleaned dataset, one row per property.
+    - ``certificats-points.parquet`` — the same rows, with the columns the cluster map needs.
     - ``labels.json`` — label encoder mapping for categorical columns.
     - ``municipisDict.json`` — municipality/comarca hierarchy lookup.
     - ``seccen_aggregates.json``, ``mun_aggregates.json``, ``com_aggregates.json`` — geographic aggregations.
+    - ``dedup_stats.json`` — counts from the deduplication, shown in metodologia.md.
 
     Note:
         pandas >= 2.2 uses Arrow-backed strings by default.  fastparquet
@@ -761,11 +1139,9 @@ def save_data(
     logger.info("Municipis dictionary saved to %s", municipi_dict_path)
 
     # --- certificats-points.parquet ---
-    # Deduplicate by referencia_cadastral, keeping most recent data_entrada
-    dedup_df = certificates[["referencia_cadastral", "latitud", "longitud", "qual_energia", "qual_emissions", "emissions_de_co2", "metres_cadastre", "data_entrada"]].copy()
-    dedup_df = dedup_df.sort_values("data_entrada", ascending=False)
-    dedup_df = dedup_df.drop_duplicates(subset=["referencia_cadastral"], keep="first")
-    dedup_df = dedup_df.drop(columns=["data_entrada"])
+    # Already one row per property (keep_latest_per_property), so the points
+    # and the aggregates count the same entries.
+    dedup_df = certificates[["referencia_cadastral", "latitud", "longitud", "qual_energia", "qual_emissions", "emissions_de_co2", "metres_cadastre"]].copy()
     dedup_df["latitud"] = dedup_df["latitud"].round(6)
     dedup_df["longitud"] = dedup_df["longitud"].round(6)
     str_cols_pts = dedup_df.select_dtypes(include="string").columns
@@ -781,6 +1157,12 @@ def save_data(
         out_path = os.path.join(data_dir, name)
         df.round(3).to_json(out_path, orient="records", indent=2)
         logger.info("Aggregated dataset saved to %s", out_path)
+
+    # --- dedup_stats.json ---
+    stats_path = os.path.join(data_dir, "dedup_stats.json")
+    with open(stats_path, "w") as f:
+        json.dump(dedup_stats, f, indent=2)
+    logger.info("Deduplication statistics saved to %s", stats_path)
 
 
 # ---------------------------------------------------------------------------
@@ -798,13 +1180,15 @@ def main() -> None:
     logger.info("Loading raw certificates from static/raw_data.json...")
     df = pd.read_json("static/raw_data.json")
 
-    certificates, label_mapping = process_certificates_dataset(df, municipi_dict)
+    certificates, label_mapping, dedup_stats = process_certificates_dataset(
+        df, municipi_dict
+    )
 
     logger.info("Fetching household income (renda) data...")
     rendes_datasets = get_rendes_dataset(municipi_dict)
 
     aggregated_datasets = get_aggregated_datasets(certificates, rendes_datasets)
-    save_data(certificates, label_mapping, aggregated_datasets, municipi_dict)
+    save_data(certificates, label_mapping, aggregated_datasets, municipi_dict, dedup_stats)
 
     logger.info("Data processing complete.")
 

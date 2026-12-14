@@ -8,7 +8,8 @@ export default {
   // lets you organize them into sections and have unlisted pages.
   pages: [
     { name: 'Pàgina inicial', path: '/' },
-    { name: 'Eina de decisions', path: 'eina.html' }
+    { name: 'Eina de decisions', path: 'eina.html' },
+    { name: 'Metodologia', path: 'metodologia.html' }
   ],
 
   // Content to add to the head of the page, e.g. for a favicon:

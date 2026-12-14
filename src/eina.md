@@ -946,12 +946,13 @@ const clusterBody = (() => {
   return html`<div class="cluster-zone-stats">
     <div class="cluster-row">
       <span class="cluster-zone-title">
-        Zona d'anàlisi — <strong>${count} certificats</strong>
+        Zona d'anàlisi — <strong>${count} immobles</strong>
       </span>
       <span class="cluster-zone-surface">
         Superfície total — <strong>${formatThousands(count > 0 ? viewportStats.sumMetresCadastre : 0)}m²</strong>
       </span>
     </div>
+    <span class="dedup-note">Un registre per immoble: el certificat més recent. <a href="./metodologia#deduplicacio-de-certificats">Metodologia →</a></span>
     <div class="cluster-row cluster-row--controls">
       <div class="choropleth-selector cluster-selector">
         <p class="choropleth-selector-label">Pintar per</p>
@@ -1199,7 +1200,8 @@ const regionCard = () => {
           <div class="mb-tip-title">
           ${regionTitle}
           </div>
-          <span class="region-card-count">Nº certificats: ${indicators.count}</span>
+          <span class="region-card-count">Nº immobles: ${indicators.count}</span>
+          <span class="dedup-note">Un registre per immoble: el certificat més recent. <a href="./metodologia#deduplicacio-de-certificats">Metodologia →</a></span>
         </div>
         <button
           class="region-card-close"

@@ -33,6 +33,12 @@ COLUMNS_IN_USE = [
     "latitud",
     "longitud",
     "referencia_cadastral",
+    # Used only to build the per-property key (see data_processing.py,
+    # assign_property_key) and dropped before the data is saved.
+    "escala",
+    "pis",
+    "porta",
+    "num_cas",
 ]
 
 # Raw API fields the pipeline reads: everything in COLUMNS_IN_USE under its
