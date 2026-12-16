@@ -95,3 +95,4 @@ Respecte als certificats vàlids, la deduplicació en treu ${fmt(stats.removed_a
 - Els habitatges, els locals (*terciari*) i els edificis sencers es mostren junts a totes les vistes.
 - El certificat més recent pot ser el d'una obra nova que ha substituït un edifici antic. Per a una fotografia del parc actual, és el que volem.
 - Els immobles sense pis ni porta que comparteixen referència (cases en filera, locals d'un centre comercial) es distingeixen només per la superfície i la data, i poden quedar mal separats.
+- ${fmt(stats.missing_qual_emissions)} immobles (${pct(stats.missing_qual_emissions, stats.per_property)}) tenen un certificat sense qualificació d'emissions al registre. Es mantenen, perquè sí que tenen les emissions de CO₂ i la qualificació energètica, però al mapa de punts es veuen en gris i no compten per a la qualificació d'emissions mitjana.

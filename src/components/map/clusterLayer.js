@@ -2,6 +2,11 @@ import { qualifColorScheme, emissionsColorScheme } from '../colors.js';
 
 const ZOOM_THRESHOLD = 11;
 const SOURCE_ID = 'certificates-points';
+// Points and clusters with no grade (some source certificates lack the emissions grade)
+const NO_GRADE_COLOR = '#d4d4d4';
+
+const toNumberOrNull = (v) => (v == null ? null : Number(v));
+
 const LAYER_IDS = [
   'cluster-under',
   'cluster-over',
@@ -131,8 +136,9 @@ export class ClusterLayer {
         type: 'Feature',
         properties: {
           referencia_cadastral: refCol.get(i),
-          qual_energia: Number(qualEnergiaCol.get(i)),
-          qual_emissions: Number(qualEmissionsCol.get(i)),
+          // Keep missing grades as null: Number(null) would be 0, a grade below A
+          qual_energia: toNumberOrNull(qualEnergiaCol.get(i)),
+          qual_emissions: toNumberOrNull(qualEmissionsCol.get(i)),
           emissions_de_co2: isFinite(emissions) ? emissions : null,
           metres_cadastre: metresCol ? Number(metresCol.get(i)) || null : null
         },
@@ -148,24 +154,30 @@ export class ClusterLayer {
 
   _clusterColorExpr(indicator) {
     if (indicator.type === 'qual') {
+      const nKey = `n_${indicator.key}`;
       return [
-        'interpolate',
-        ['linear'],
-        ['/', ['get', `sum_${indicator.key}`], ['get', 'point_count']],
-        1,
-        qualifColorScheme[0],
-        2,
-        qualifColorScheme[1],
-        3,
-        qualifColorScheme[2],
-        4,
-        qualifColorScheme[3],
-        5,
-        qualifColorScheme[4],
-        6,
-        qualifColorScheme[5],
-        7,
-        qualifColorScheme[6]
+        'case',
+        ['==', ['get', nKey], 0],
+        NO_GRADE_COLOR,
+        [
+          'interpolate',
+          ['linear'],
+          ['/', ['get', `sum_${indicator.key}`], ['get', nKey]],
+          1,
+          qualifColorScheme[0],
+          2,
+          qualifColorScheme[1],
+          3,
+          qualifColorScheme[2],
+          4,
+          qualifColorScheme[3],
+          5,
+          qualifColorScheme[4],
+          6,
+          qualifColorScheme[5],
+          7,
+          qualifColorScheme[6]
+        ]
       ];
     } else {
       const { min, max } = this.emissionsRange;
@@ -201,7 +213,7 @@ export class ClusterLayer {
         qualifColorScheme[5],
         7,
         qualifColorScheme[6],
-        '#d4d4d4'
+        NO_GRADE_COLOR
       ];
     } else {
       const { min, max } = this.emissionsRange;
@@ -221,8 +233,11 @@ export class ClusterLayer {
       clusterRadius: 80,
       clusterMaxZoom: 22,
       clusterProperties: {
-        sum_qual_energia: ['+', ['get', 'qual_energia']],
-        sum_qual_emissions: ['+', ['get', 'qual_emissions']],
+        // Grade means divide by n_qual_*, the points that have a grade
+        sum_qual_energia: ['+', ['coalesce', ['get', 'qual_energia'], 0]],
+        n_qual_energia: ['+', ['case', ['==', ['get', 'qual_energia'], null], 0, 1]],
+        sum_qual_emissions: ['+', ['coalesce', ['get', 'qual_emissions'], 0]],
+        n_qual_emissions: ['+', ['case', ['==', ['get', 'qual_emissions'], null], 0, 1]],
         sum_emissions_de_co2: ['+', ['coalesce', ['get', 'emissions_de_co2'], 0]],
         sum_metres_cadastre: ['+', ['coalesce', ['get', 'metres_cadastre'], 0]]
       }

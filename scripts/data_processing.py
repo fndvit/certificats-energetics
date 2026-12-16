@@ -769,6 +769,8 @@ def keep_latest_per_property(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "per_reference": per_reference,
         "per_property": len(df),
         "removed_as_recertifications": certificates - len(df),
+        # The source leaves the emissions grade blank on some certificates
+        "missing_qual_emissions": int(df["qual_emissions"].isna().sum()),
     }
     logger.info(
         "Certificates: %d, latest per reference: %d, latest per property: %d",
