@@ -22,6 +22,9 @@ export class MapBase {
       attributionControl: false,
       style: 'mapbox://styles/fndvit/clvnpq95k01jg01qz1px52jzf'
     });
+
+    // Mapbox and OpenStreetMap licences require visible attribution: keep it, compact.
+    this.map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
   }
 
   destroy() {
