@@ -461,6 +461,9 @@ _FLOOR_LOOKUP = {v: canonical for canonical, vs in FLOOR_VARIANTS.items() for v 
 # Ordinal suffixes written after a number (1r, 2n, 3er, 4t, 6è, 1a, 2º, 2ª...)
 _ORDINAL_RE = re.compile(r"^(\d+)(?:ERA|ERO|ER|ND|NA|NO|R|N|T|E|A|O)$")
 
+# Leading minus before a floor number (-1, - 2, −1): a floor below ground
+_BELOW_GROUND_RE = re.compile(r"^\s*[-\u2212]\s*(?=\d)")
+
 # Helper columns used only by the deduplication; dropped before saving
 DEDUP_HELPER_COLUMNS = ["escala", "pis", "porta", "num_cas", "data_entrada_dia", "property_key"]
 
@@ -504,12 +507,21 @@ def _normalize_unit_field(value, is_floor: bool) -> str:
 
     Uppercase, strip accents and punctuation, drop ordinal suffixes after
     digits and leading zeros (``06`` and ``6è`` both become ``6``). Floor values
-    also go through ``_canonical_floor``. Blank or missing values give ``""``.
+    also go through ``_canonical_floor``, and a leading minus marks a floor
+    below ground (``-1``, ``-01`` and ``-1º`` become ``S1``, never ``1``).
+    Separate parts stay separated by a space (``1 2`` is not ``12``). Blank or
+    missing values give ``""``.
     """
     if value is None or (isinstance(value, float) and pd.isna(value)) or value is pd.NA:
         return ""
     text = unicodedata.normalize("NFKD", str(value))
     text = "".join(c for c in text if not unicodedata.combining(c)).upper()
+    below_ground = False
+    if is_floor:
+        sign = _BELOW_GROUND_RE.match(text)
+        if sign:
+            below_ground = True
+            text = text[sign.end():]
     tokens = re.split(r"[^0-9A-Z]+", text)
     out = []
     for token in tokens:
@@ -520,10 +532,13 @@ def _normalize_unit_field(value, is_floor: bool) -> str:
             token = match.group(1)
         if token.isdigit():
             token = str(int(token))
+            if below_ground:
+                token = "S" + token
+                below_ground = False
         if is_floor:
             token = _canonical_floor(token)
         out.append(token)
-    return "".join(out)
+    return " ".join(out)
 
 
 def _normalize_unique(series: pd.Series, is_floor: bool) -> pd.Series:

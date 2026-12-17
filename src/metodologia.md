@@ -63,6 +63,7 @@ A cada certificat li assignem una **clau d'immoble** i, al final, en guardem el 
 2. **Codi d'immoble `0002` o superior**: la clau és la referència. Excepció de seguretat: si dos certificats del mateix dia tenen pis/porta diferents **i** superfícies que difereixen més d'un 10 %, la referència es divideix per pis/porta. Quan hi ha proves clares de dos habitatges, no els ajuntem.
 3. **Codi `0000`/`0001`, referència de 14 caràcters o referència no vàlida**: la clau és la referència més el pis i la porta normalitzats (sense tenir en compte l'escala, que sovint falta en un dels dos certificats). Normalització:
    - majúscules, sense accents ni signes de puntuació, sense zeros a l'esquerra (`01` → `1`) i sense els sufixos ordinals després d'un número (`1r`, `2n`, `3r`, `4t`, `6è`, `1a`, `2º`);
+   - les parts separades es mantenen separades (`1 2` no és el mateix que `12`), i un signe menys davant del pis indica una planta sota rasant, que no s'ajunta mai amb la de sobre (`-1`, `-01`, `-1º` → `S1`);
    - planta baixa (`BX`, `BJ`, `B`, `BAIXOS`, `BAJO`, `PB`, `0`, `LOC`) → `BX`; entresòl (`EN`, `ENT`, `ENTL`) → `EN`; principal (`PR`, `PRAL`, `PPAL`) → `PR`; àtic (`AT`, `ATIC`) → `AT`;
    - si un certificat no té pis ni porta i la referència només en té un de conegut, s'assigna a aquest.
 4. **Certificats d'edifici sencer** (*Bloc d'habitatges*, en català o castellà) tenen clau pròpia i no s'ajunten mai amb els certificats d'un pis.
