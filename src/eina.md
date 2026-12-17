@@ -1156,6 +1156,41 @@ const regionCard = () => {
     emissionsIndicator
   );
 
+  // Indicators: label, thin bar (share of the level's max), value + unit.
+  // Wrapped with a drawn scrollbar: on mobile the table has a max-height and iOS
+  // hides native scrollbars, so the bar shows whenever some rows are out of view.
+  const indicatorsTable = html`<div class="rc-ind-scroll">
+    <div class="region-card-indicators">
+      ${indicatorsConfig.map(ind => {
+        const pct = ind.value == null ? 0 : Math.min((ind.value / ind.maxValue) * 100, 100);
+        return html`<div class="rc-ind-row">
+          <span class="rc-ind-label">${ind.label}</span>
+          <span class="rc-ind-bar"><span style=${`width: ${pct}%`}></span></span>
+          <span class="rc-ind-value">${fmtValue(ind.value)}${ind.units && ind.value != null ? html` <span class="rc-ind-unit">${ind.units}</span>` : ''}</span>
+        </div>`;
+      })}
+    </div>
+    <div class="rc-ind-scrollbar" aria-hidden="true"><span class="rc-ind-thumb"></span></div>
+  </div>`;
+  {
+    const list = indicatorsTable.querySelector('.region-card-indicators');
+    const track = indicatorsTable.querySelector('.rc-ind-scrollbar');
+    const thumb = indicatorsTable.querySelector('.rc-ind-thumb');
+    const update = () => {
+      const { scrollHeight, clientHeight, scrollTop } = list;
+      const scrollable = scrollHeight > clientHeight + 1;
+      indicatorsTable.classList.toggle('is-scrollable', scrollable);
+      if (!scrollable) return;
+      const trackH = track.clientHeight;
+      const thumbH = Math.max(16, trackH * clientHeight / scrollHeight);
+      thumb.style.height = `${thumbH}px`;
+      thumb.style.top = `${(scrollTop / (scrollHeight - clientHeight)) * (trackH - thumbH)}px`;
+    };
+    list.addEventListener('scroll', update, { passive: true });
+    new ResizeObserver(update).observe(list);
+    requestAnimationFrame(update);
+  }
+
   const handleClose = () => {
     setShowRegionCard(false);
     setClickedPolygonId(null);
@@ -1175,7 +1210,7 @@ const regionCard = () => {
           onclick=${handleClose}
           aria-label="Tancar"
         >
-          ✕
+          <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
         </button>
       </div>
 
@@ -1197,17 +1232,7 @@ const regionCard = () => {
         </div>
       </div>
 
-      <!-- Indicators: label, thin bar (share of the level's max), value + unit -->
-      <div class="region-card-indicators">
-        ${indicatorsConfig.map(ind => {
-          const pct = ind.value == null ? 0 : Math.min((ind.value / ind.maxValue) * 100, 100);
-          return html`<div class="rc-ind-row">
-            <span class="rc-ind-label">${ind.label}</span>
-            <span class="rc-ind-bar"><span style=${`width: ${pct}%`}></span></span>
-            <span class="rc-ind-value">${fmtValue(ind.value)}${ind.units && ind.value != null ? html` <span class="rc-ind-unit">${ind.units}</span>` : ''}</span>
-          </div>`;
-        })}
-      </div>
+      ${indicatorsTable}
     </div>
   `;
 };
@@ -1237,7 +1262,7 @@ const clusterModal = () => {
       <div class="card glass cluster-modal" onclick=${(e) => e.stopPropagation()}>
         <div class="region-card-header">
           <span>${refs.length} certificat${refs.length > 1 ? 's' : ''} — ${indicator.name}</span>
-          <button class="region-card-close" onclick=${handleClose}>✕</button>
+          <button class="region-card-close" onclick=${handleClose} aria-label="Tancar"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
         </div>
         <ul class="cluster-modal-list">
           ${refs.map((ref, i) => {

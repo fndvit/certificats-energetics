@@ -370,8 +370,8 @@ label {
   font-size: 0.5rem;
   cursor: pointer;
   padding: 0;
-  width: 14px;
-  height: 14px;
+  width: 22px;
+  height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -630,6 +630,47 @@ label {
   column-gap: 10px;
 }
 
+/* Drawn scrollbar beside the indicators table, shown only while rows overflow
+   (mobile max-height). Native bars are hidden: iOS never shows them. */
+.rc-ind-scroll {
+  position: relative;
+}
+
+.region-card-indicators {
+  scrollbar-width: none;
+}
+
+.region-card-indicators::-webkit-scrollbar {
+  display: none;
+}
+
+.rc-ind-scrollbar {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.rc-ind-thumb {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.rc-ind-scroll.is-scrollable .rc-ind-scrollbar {
+  display: block;
+}
+
+.rc-ind-scroll.is-scrollable .region-card-indicators {
+  padding-right: 10px;
+}
+
 .rc-ind-row {
   grid-column: 1 / -1;
   display: grid;
@@ -714,6 +755,8 @@ label {
 
 .cluster-top-card h3 {
   margin: 0;
+  /* Framework sets text-wrap: balance on headings, which leaves the right side empty */
+  text-wrap: pretty;
   font-size: 16px;
   font-weight: 400;
   line-height: normal;
