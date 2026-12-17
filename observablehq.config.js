@@ -27,7 +27,8 @@ addEventListener("click", (event) => {
   root: 'src',
 
   // Some additional configuration options and their defaults:
-  theme: 'default', // try "light", "dark", "slate", etc.
+  // Global stylesheet: theme + shared sidebar/mobile nav (pages can override with `style:`)
+  style: 'site.css',
   // Mobile-only top bar that opens the sidebar (styled in mobile-nav.css).
   // Pages without a sidebar (e.g. index) get no header.
   header: ({ data }) =>

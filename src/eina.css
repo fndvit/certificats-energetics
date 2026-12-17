@@ -59,48 +59,19 @@ main h2 {
 
 /* Observable layout overrides */
 
-/* Sidebar toggle: show a subtle strip when collapsed */
-#observablehq-sidebar-toggle {
-  background: var(--theme-background-alt);
-  opacity: 0.6;
-  border-right: 1px solid rgba(0, 0, 0, 0.08);
-  transition: opacity 150ms ease;
-}
-#observablehq-sidebar-toggle:hover {
-  opacity: 1;
-}
-#observablehq-sidebar-toggle:checked {
-  background: none;
-  border-right: none;
-  opacity: 1;
-}
-
-/* Pin sidebar to 200px — matches the --observablehq-inset-left: calc(200px + 1rem)
-   override below. Without this the width falls to auto (the framework's calc is
-   invalid because --observablehq-max-width: none), causing unpredictable layout. */
+/* Pin sidebar to 200px. The framework's width calc is invalid here
+   (--observablehq-max-width: none), so it would fall to auto. */
 #observablehq-sidebar {
-  width: 200px;
+  --nav-sidebar-width: 200px;
 }
 
-/* Close button: position:fixed to escape the position:sticky <ol> containing block,
-   then centre it in the sidebar. left = sidebar-width − button-width. */
-#observablehq-sidebar-close {
-  position: fixed;
-  top: 50%;
-  transform: translateY(-50%);
-  left: calc(200px - 2rem);
-  right: auto;
-  height: 2rem;
-  visibility: hidden; /* position:fixed escapes the sidebar's visibility:hidden */
-}
-/* Reveal only while the sidebar is actually open */
-#observablehq-sidebar-toggle:checked ~ #observablehq-sidebar #observablehq-sidebar-close {
-  visibility: visible;
-}
-/* On desktop, indeterminate also means the sidebar is open (shown inline) */
+/* Desktop: content sits 1rem right of the 200px sidebar while it is open */
 @media (min-width: calc(912px + 6rem)) {
-  #observablehq-sidebar-toggle:indeterminate ~ #observablehq-sidebar #observablehq-sidebar-close {
-    visibility: visible;
+  #observablehq-sidebar-toggle:checked ~ #observablehq-center,
+  #observablehq-sidebar-toggle:indeterminate ~ #observablehq-center {
+    --observablehq-inset-left: calc(200px + 1rem);
+    padding-left: var(--observablehq-inset-left);
+    margin-left: 0; /* cancel the base 2rem so the gap from sidebar is just 1rem */
   }
 }
 
@@ -275,15 +246,6 @@ label {
 
 .range-slider input[type='range']:focus {
   outline: 0;
-}
-
-@media (min-width: calc(912px + 6rem)) {
-  #observablehq-sidebar-toggle:checked ~ #observablehq-center,
-  #observablehq-sidebar-toggle:indeterminate ~ #observablehq-center {
-    --observablehq-inset-left: calc(200px + 1rem);
-    padding-left: var(--observablehq-inset-left);
-    margin-left: 0; /* cancel the base 2rem so the gap from sidebar is just 1rem */
-  }
 }
 
 #map {
