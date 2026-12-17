@@ -9,7 +9,7 @@ style: ./eina.css
 <!--    Imports & files    -->
 
 ```js
-import { html } from 'npm:htl';
+import { html, svg } from 'npm:htl';
 import rangeSlider from 'npm:range-slider-input';
 import chroma from 'npm:chroma-js';
 import sliderState from './components/sliderState.js';
@@ -17,12 +17,11 @@ import { MapManager } from './components/map/mapManager.js';
 import { clusterIndicatorsMeta } from './components/map/clusterLayer.js';
 import { emissionsIndicatorsMeta, socEcIndicatorsMeta } from './components/indicatorsMeta.js';
 import { getEmissionsIndicatorData, getIncomeIndicatorData, getEmissionsData } from './components/dataProcessing.js';
-import { getHoveredInfo, getTickColor, lowercaseFirstLetter, getRegionCardData } from './components/mapHelpers.js';
+import { getHoveredInfo, lowercaseFirstLetter, getRegionCardData, rankBucketLabel } from './components/mapHelpers.js';
 import { qualifColorScheme, emissionsColorScheme } from './components/colors.js';
 import { InfoTooltip } from './components/infoTooltip.js';
 import { distributionChart, distributionScale, markerPosition } from './components/distributionChart.js';
-
-const REGION_CARD_TABLE_ROWS = 5;
+import { buildFeatureIndex, featureValues, featureHistogram } from './components/featureHistogram.js';
 
 const municipisDict = FileAttachment('./data/municipisDict.json').json();
 const pointsData = await FileAttachment('./data/certificats-points.parquet').parquet();
@@ -655,7 +654,6 @@ const regionCardData = showRegionCard && clickedPolygonId && clickedPolygonLevel
   ? getRegionCardData(
       clickedPolygonId,
       clickedPolygonLevel,
-      incomeIndicatorData,
       emissionsData,
       municipisDict,
       datasetLookup
@@ -689,30 +687,6 @@ const indicatorMaxValues = (() => {
     meanCost: d3.max(dataset, d => d.mean_cost) || 1
   };
 })();
-```
-
-```js
-
-function createSparkbarFormatter(indicatorKey, maxValue, allValues) {
-  return (value) => {
-    if (value == null) return html`<span>—</span>`;
-
-    const widthPercent = Math.min((value / maxValue) * 100, 100);
-
-    return html`<div style="
-      background: linear-gradient(to right, var(--accent) ${widthPercent}%, #eee ${widthPercent}%);
-      width: 100%;
-      border-radius: 3px;
-      height: 22px;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      padding: 0 6px;
-      box-sizing: border-box;
-      font-size: 0.85em;
-    "><span class="halo">${value.toFixed(2)}</span></div>`;
-  };
-}
 ```
 
 ```js
@@ -805,6 +779,10 @@ ${showClusterModal && clusterModalData ? clusterModal() : ''}
 ```js
 // Plot markers for the hovered / selected feature. Created once and updated in place,
 // so hovering the map never re-renders the choropleth card.
+// Same colour as the slider's active range (SVG attributes don't resolve CSS var())
+const ACCENT =
+  getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#df2d5f';
+
 const ARROW_SVG = `<svg class="distribution-marker-arrow" width="12" height="10" viewBox="0 0 12 10" aria-hidden="true">
   <path d="M11 5H1.5M5 1L1 5l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
@@ -870,7 +848,6 @@ const distributionMarkerScale = distributionScale(
   emissionsIndicator,
   distributionRows.map((d) => d.emissionsValue)
 );
-const distributionExtent = d3.extent(distributionRows, (d) => d.emissionsValue);
 
 // Tick plot spans every feature at the current level
 const incomeExtent = d3.extent(emissionsData, (d) => d.incomeValue);
@@ -924,11 +901,10 @@ const incomeExtent = d3.extent(emissionsData, (d) => d.incomeValue);
   tickMarkerEl.hidden = placement == null;
   if (placement != null) {
     const { pos } = placement;
-    const row = emissionsData[markerInfo.emissionsData.pos];
     const inRange = value >= incomeRange[0] && value <= incomeRange[1];
     tickMarkerEl.style.left = `${pos}%`;
     tickMarkerEl.querySelector('.tick-marker-tick').style.background =
-      inRange && row ? getTickColor(row.class, emissionsIndicator) : '#b9b9b9';
+      inRange ? ACCENT : '#b9b9b9';
     tickMarkerEl.querySelector('.tick-marker-name').textContent = markerName(markerInfo);
     tickMarkerEl.querySelector('.tick-marker-value').textContent = `${formatThousands(value)} €`;
     placeMarkerText(tickMarkerEl, tickMarkerEl.querySelector('.tick-marker-text'), pos, 6);
@@ -1005,7 +981,7 @@ const choroplethBody = (() => {
                     strokeOpacity: 0.5,
                     stroke: (d) =>
                       d.incomeValue >= incomeRange[0] && d.incomeValue <= incomeRange[1]
-                        ? getTickColor(d.class, emissionsIndicator)
+                        ? ACCENT
                         : "#d9d9d9"
                   })
                 ]
@@ -1045,11 +1021,9 @@ const choroplethBody = (() => {
           ${distributionMarkerEl}
           <div class="distribution-ends">
             <div class="distribution-end">
-              <span class="distribution-value">${formatIndicatorValue(emissionsIndicator, distributionExtent[0])}</span>
               <span class="distribution-caption">${emissionsIndicator.distributionLabels[0]}</span>
             </div>
             <div class="distribution-end distribution-end--right">
-              <span class="distribution-value">${formatIndicatorValue(emissionsIndicator, distributionExtent[1])}</span>
               <span class="distribution-caption">${emissionsIndicator.distributionLabels[1]}</span>
             </div>
           </div>
@@ -1130,34 +1104,34 @@ const mapTooltip = () => {
 ```
 
 ```js
+// Properties per feature, for the region card histogram. Built on the first click,
+// not on page load (one pass over every point).
+let _featureIndex = null;
+const getFeatureIndex = () => (_featureIndex ??= buildFeatureIndex(pointsData, municipisDict));
+```
+
+```js
 const regionCard = () => {
   if (!showRegionCard || !regionCardData) return '';
 
-  const fmt = d3.format(",.1f");
-  const fmtInt = d3.format(".1f");
+  // Catalan separators: '.' for thousands, ',' for decimals
+  const fmtValue = v => v == null
+    ? '—'
+    : d3.format(',.2f')(v).replace(/,/g, '§').replace('.', ',').replace(/§/g, '.');
 
   const { names, indicators, rankings } = regionCardData;
 
-  // Format region title (filter out empty names)
-  const regionTitle = names.filter(n => n !== '').join(' / ');
-
-  // Get current level dataset for percentile calculations
   const level = clickedPolygonLevel ?? currentDatasetIndex;
-  const dataset = datasets[level];
 
-  // Collect all values for each indicator (for percentile-based coloring)
-  const allIndicatorValues = {
-    meanEmissions: dataset.map(d => d.mean_emissions).filter(v => v != null),
-    meanEnergyQual: dataset.map(d => d.mean_energy_qual).filter(v => v != null),
-    meanEmissionsQual: dataset.map(d => d.mean_emissions_qual).filter(v => v != null),
-    meanPrimaryEnergy: dataset.map(d => d.mean_primary_energy).filter(v => v != null),
-    meanSurface: dataset.map(d => d.mean_surface).filter(v => v != null),
-    meanCost: dataset.map(d => d.mean_cost).filter(v => v != null),
-    totalEmissions: dataset.map(d => d.total_emissions ? d.total_emissions / 1000000 : null).filter(v => v != null),
-    totalPrimaryEnergy: dataset.map(d => d.total_primary_energy).filter(v => v != null),
-    totalSurface: dataset.map(d => d.total_surface).filter(v => v != null),
-    totalCost: dataset.map(d => d.total_cost).filter(v => v != null),
-  };
+  // Header: outermost category (kicker), feature name, plural noun for the ranking
+  const [districtCode, sectionCode, municipiName, comarcaName] = names;
+  const kicker = level == 2 ? 'Catalunya' : (comarcaName || '');
+  const featureName = level == 0
+    ? `Secció ${districtCode}-${sectionCode} / ${municipiName}`
+    : level == 1 ? municipiName : comarcaName;
+  const rankNoun = ['seccions', 'municipis', 'comarques'][level];
+  const rank = rankings.emissions;
+  const rankBucket = rankBucketLabel(rank, emissionsIndicator, level);
 
   // Define indicators with their keys, labels, values, and units
   const indicatorsConfig = [
@@ -1173,15 +1147,14 @@ const regionCard = () => {
     { key: 'totalCost', label: 'Cost anual total', value: indicators.totalCost, maxValue: indicatorMaxValues.totalCost, units: '€' },
   ];
 
-  // Transform to table data
-  const tableData = indicatorsConfig.map(ind => ({
-    indicador: ind.label,
-    valor: ind.value,
-    _key: ind.key,
-    _maxValue: ind.maxValue,
-    _allValues: allIndicatorValues[ind.key],
-    unitat: ind.units
-  }));
+  // Distribution of the feature's properties for the selected buildings indicator
+  const { values: featureVals } = featureValues(
+    getFeatureIndex(),
+    pointsData,
+    level,
+    clickedPolygonId,
+    emissionsIndicator
+  );
 
   const handleClose = () => {
     setShowRegionCard(false);
@@ -1194,15 +1167,9 @@ const regionCard = () => {
     <div class="card region-card-wrapper" style="box-sizing: border-box;"
          onmouseenter=${() => setIsMouseOverUI(true)}
          onmouseleave=${() => setIsMouseOverUI(false)}>
-      <!-- Header with title and close button -->
-      <div class="region-card-header">
-        <div>
-          <div class="mb-tip-title">
-          ${regionTitle}
-          </div>
-          <span class="region-card-count">Nº immobles: ${indicators.count}</span>
-          <span class="dedup-note">Un registre per immoble: el certificat més recent. <a href="./metodologia#deduplicacio-de-certificats">Metodologia →</a></span>
-        </div>
+      <!-- Kicker (outermost category) with accent rule and close button -->
+      <div class="region-card-kicker">
+        <span>${kicker}</span>
         <button
           class="region-card-close"
           onclick=${handleClose}
@@ -1212,57 +1179,34 @@ const regionCard = () => {
         </button>
       </div>
 
-      <!-- Rankings section -->
-      ${rankings.emissions || rankings.income ? html`
-        <div class="region-card-section">
-          <div class="ranking-grid">
-            ${rankings.emissions ? html`
-              <div class="ranking-item">
-                <span class="ranking-label">${emissionsIndicator.name}</span>
-                <span>
-                  Posició <strong>${rankings.emissions.position}</strong> de ${rankings.emissions.total}
-                  <span class="ranking-percentile">(${fmt(rankings.emissions.percentile)}%)</span>
-                </span>
-              </div>
-            ` : ''}
-            ${rankings.income ? html`
-              <div class="ranking-item">
-                <span class="ranking-label">${incomeIndicator.name}</span>
-                <span>
-                  Posició <strong>${rankings.income.position}</strong> de ${rankings.income.total}
-                  <span class="ranking-percentile">(${fmt(rankings.income.percentile)}%)</span>
-                </span>
-              </div>
-            ` : ''}
-          </div>
+      <!-- Name, count and ranking on the left; small distribution on the right -->
+      <div class="region-card-summary">
+        <div class="region-card-info">
+          <div class="region-card-name">${featureName}</div>
+          ${rank ? html`
+            <div class="region-card-rank-line">
+              Posició <span class="rank-pos">${rank.position}</span> de ${rank.total} ${rankNoun}
+            </div>
+            <div class="region-card-rank-context" title=${`Segons ${emissionsIndicator.rankingPhrase}`}>${rankBucket}</div>` : ''}
         </div>
-      ` : ''}
+        <div class="region-card-mini-hist">
+          <div class="region-card-mini-hist-caption">${d3.format(',')(indicators.count ?? 0).replace(/,/g, '.')} immobles</div>
+          ${featureVals.length
+            ? featureHistogram({ indicator: emissionsIndicator, values: featureVals, width: window.matchMedia('(max-width: 600px)').matches ? 150 : 220, height: 70 })
+            : html`<span class="feature-histogram-empty">Sense dades</span>`}
+        </div>
+      </div>
 
-      <!-- Indicators table with sparkbars -->
-      <div class="region-card-section">
-        <div class="card" style="padding: 0;">
-          ${Inputs.table(tableData, {
-            columns: ['indicador', 'valor', 'unitat'],
-            header: {
-              indicador: 'Indicador',
-              valor: 'Valor',
-              unitat: 'Unitat'
-            },
-            format: {
-              valor: (value, i, data) => {
-                const row = tableData[i];
-                return createSparkbarFormatter(row._key, row._maxValue, row._allValues)(value);
-              }
-            },
-            width: {
-              indicador: '45%',
-              valor: '35%',
-              unitat: '20%'
-            },
-            layout: 'auto',
-            rows: window.innerWidth < 600 ? 4 : REGION_CARD_TABLE_ROWS
-          })}
-        </div>
+      <!-- Indicators: label, thin bar (share of the level's max), value + unit -->
+      <div class="region-card-indicators">
+        ${indicatorsConfig.map(ind => {
+          const pct = ind.value == null ? 0 : Math.min((ind.value / ind.maxValue) * 100, 100);
+          return html`<div class="rc-ind-row">
+            <span class="rc-ind-label">${ind.label}</span>
+            <span class="rc-ind-bar"><span style=${`width: ${pct}%`}></span></span>
+            <span class="rc-ind-value">${fmtValue(ind.value)}${ind.units && ind.value != null ? html` <span class="rc-ind-unit">${ind.units}</span>` : ''}</span>
+          </div>`;
+        })}
       </div>
     </div>
   `;
