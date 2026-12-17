@@ -1,0 +1,14 @@
+/* Global style for every page that doesn't set its own (Eina uses eina.css,
+   which imports the same files). Keeps the sidebar and mobile nav in step. */
+@import url('observablehq:default.css');
+@import url('observablehq:theme-air.css');
+@import url('./mobile-nav.css');
+
+/* Desktop: a faint line separates the open sidebar from the page content.
+   As in the framework's default, the links follow the centred content on wide screens. */
+@media (min-width: 601px) {
+  #observablehq-sidebar {
+    border-right: 1px solid rgba(0, 0, 0, 0.12);
+    padding-left: var(--observablehq-sidebar-padding-left);
+  }
+}

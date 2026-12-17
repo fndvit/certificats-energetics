@@ -22,8 +22,9 @@ npm run deploy     # Deploy to Observable
 ### Data Flow
 
 1. **Raw data** in `src/data/` (generated weekly by `.github/workflows/data-processing.yml`):
-   - `certificats-points.parquet` — Individual certificates with coordinates and qualifications
+   - `certificats-points.parquet` — Individual certificates with coordinates, qualifications and `MUNDISSEC` (used to find the properties inside a clicked feature)
    - Aggregated JSON by level: `seccen_aggregates.json` (census sections), `mun_aggregates.json` (municipalities), `com_aggregates.json` (regions)
+   - Aggregates and points are **deduplicated per property** (latest valid certificate, `assign_property_key` / `keep_latest_per_property` in `scripts/data_processing.py`), so the choropleth and the cluster map count the same entries. Rules are documented in `src/metodologia.md`; each run's counts go to `dedup_stats.json`, which that page loads.
 
 2. **Components** in `src/components/`:
    - `map/mapBase.js` — `MapBase` class: initializes Mapbox GL map instance
@@ -33,13 +34,16 @@ npm run deploy     # Deploy to Observable
    - `map/meta.js` — Layer/source definitions and `sourceLayerIds` for the three Mapbox tilesets
    - `dataProcessing.js` — `getEmissionsIndicatorData`, `getIncomeIndicatorData`, `getEmissionsData`
    - `mapHelpers.js` — `getHoveredInfo`, `getRegionCardData`, `getTickColor`, etc.
-   - `indicatorsMeta.js` — `emissionsIndicatorsMeta`, `socEcIndicatorsMeta`
+   - `indicatorsMeta.js` — `emissionsIndicatorsMeta` (qualifications first; `[0]` is the default), `socEcIndicatorsMeta`; each buildings indicator has a `histogram` entry naming its per-property source
+   - `featureHistogram.js` — `buildFeatureIndex` (lazy, feature id → point rows per level), `featureValues`, `featureHistogram` (A–G counts for qualifications, adaptive p1–p99 bins for emissions) for the region card
    - `colors.js` — `qualifColorScheme`, `emissionsColorScheme`
    - `sliderState.js` — Singleton preserving slider percentile range across level changes
 
 3. **Pages** in `src/`:
    - `index.md` — Landing page
-   - `observatori.md` — Observatory view
+   - `codi.md` — Project development info (placeholder)
+   - `metodologia.md` — Methodology (placeholder)
+   - The Observatory dashboard is archived at `archive/observatori.md` (outside `src/`, so it isn't built). To restore it, move it back to `src/`; its relative paths (`./data/`, `./components/`, `./dashboard.css`) assume it lives there.
    - `eina.md` — Decision tool (main interactive page)
 
 ### Map Architecture

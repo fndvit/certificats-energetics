@@ -1,5 +1,6 @@
 @import url('observablehq:default.css');
 @import url('observablehq:theme-air.css');
+@import url('./mobile-nav.css');
 
 :root {
   /* Fonts */
@@ -8,6 +9,12 @@
 
   /* Colors */
   --glassText: #0b0c0d;
+  --accent: #df2d5f;
+  --accent-soft: rgba(223, 45, 95, 0.4);
+  --card-text: #5a5858;
+
+  /* Cards */
+  --card-radius: 20px;
 
   /* Dashboard colors */
   --dashboard-foreground: #000;
@@ -52,48 +59,19 @@ main h2 {
 
 /* Observable layout overrides */
 
-/* Sidebar toggle: show a subtle strip when collapsed */
-#observablehq-sidebar-toggle {
-  background: var(--theme-background-alt);
-  opacity: 0.6;
-  border-right: 1px solid rgba(0, 0, 0, 0.08);
-  transition: opacity 150ms ease;
-}
-#observablehq-sidebar-toggle:hover {
-  opacity: 1;
-}
-#observablehq-sidebar-toggle:checked {
-  background: none;
-  border-right: none;
-  opacity: 1;
-}
-
-/* Pin sidebar to 200px — matches the --observablehq-inset-left: calc(200px + 1rem)
-   override below. Without this the width falls to auto (the framework's calc is
-   invalid because --observablehq-max-width: none), causing unpredictable layout. */
+/* Pin sidebar to 200px. The framework's width calc is invalid here
+   (--observablehq-max-width: none), so it would fall to auto. */
 #observablehq-sidebar {
-  width: 200px;
+  --nav-sidebar-width: 200px;
 }
 
-/* Close button: position:fixed to escape the position:sticky <ol> containing block,
-   then centre it in the sidebar. left = sidebar-width − button-width. */
-#observablehq-sidebar-close {
-  position: fixed;
-  top: 50%;
-  transform: translateY(-50%);
-  left: calc(200px - 2rem);
-  right: auto;
-  height: 2rem;
-  visibility: hidden; /* position:fixed escapes the sidebar's visibility:hidden */
-}
-/* Reveal only while the sidebar is actually open */
-#observablehq-sidebar-toggle:checked ~ #observablehq-sidebar #observablehq-sidebar-close {
-  visibility: visible;
-}
-/* On desktop, indeterminate also means the sidebar is open (shown inline) */
+/* Desktop: content sits 1rem right of the 200px sidebar while it is open */
 @media (min-width: calc(912px + 6rem)) {
-  #observablehq-sidebar-toggle:indeterminate ~ #observablehq-sidebar #observablehq-sidebar-close {
-    visibility: visible;
+  #observablehq-sidebar-toggle:checked ~ #observablehq-center,
+  #observablehq-sidebar-toggle:indeterminate ~ #observablehq-center {
+    --observablehq-inset-left: calc(200px + 1rem);
+    padding-left: var(--observablehq-inset-left);
+    margin-left: 0; /* cancel the base 2rem so the gap from sidebar is just 1rem */
   }
 }
 
@@ -118,6 +96,7 @@ main h2 {
 
 .card {
   background-color: var(--dashboard-background-alt);
+  border-radius: var(--card-radius);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -211,12 +190,12 @@ label {
   height: 18px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: #2196f3;
+  background: var(--accent);
 }
 
 .range-slider .range-slider__thumb:focus-visible {
   outline: 0;
-  box-shadow: 0 0 0 6px rgba(33, 150, 243, 0.5);
+  box-shadow: 0 0 0 6px var(--accent-soft);
 }
 
 .range-slider[data-vertical] .range-slider__thumb {
@@ -234,7 +213,7 @@ label {
   top: 50%;
   width: 100%;
   height: 100%;
-  background: #51adf6;
+  background: var(--accent);
 }
 
 .range-slider[data-vertical] .range-slider__range {
@@ -267,15 +246,6 @@ label {
 
 .range-slider input[type='range']:focus {
   outline: 0;
-}
-
-@media (min-width: calc(912px + 6rem)) {
-  #observablehq-sidebar-toggle:checked ~ #observablehq-center,
-  #observablehq-sidebar-toggle:indeterminate ~ #observablehq-center {
-    --observablehq-inset-left: calc(200px + 1rem);
-    padding-left: var(--observablehq-inset-left);
-    margin-left: 0; /* cancel the base 2rem so the gap from sidebar is just 1rem */
-  }
 }
 
 #map {
@@ -362,8 +332,8 @@ label {
   font-size: 0.5rem;
   cursor: pointer;
   padding: 0;
-  width: 14px;
-  height: 14px;
+  width: 22px;
+  height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -394,33 +364,67 @@ label {
   letter-spacing: 0.05em;
 }
 
-/* Rankings */
-.ranking-grid {
-  display: flex;
-  flex-direction: column;
+/* Histogram of the feature's properties */
+.feature-histogram {
   gap: 0.5rem;
+  padding: 0.75rem 1rem;
 }
 
-.ranking-item {
+.feature-histogram-header {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 1rem;
-  padding: 0.75rem;
-  background-color: var(--dashboard-background-alt);
-  border-radius: 8px;
-  border: 1px solid rgba(0, 0, 0, 0.05);
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
 }
 
-.ranking-label {
-  flex: 1;
+.region-card-section.feature-histogram h4 {
+  font-size: 0.95rem;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
-.ranking-percentile {
+.feature-histogram-empty {
   font-size: 0.8rem;
-  font-weight: 200;
   color: var(--dashboard-foreground-muted);
-  margin-left: 0.25rem;
+}
+
+.feature-histogram-chart {
+  position: relative;
+}
+
+.feature-histogram-chart svg {
+  display: block;
+  overflow: visible;
+}
+
+.feature-histogram-chart .feature-histogram-bar rect {
+  transition: opacity 0.15s ease;
+}
+
+.feature-histogram-chart.is-hovering .feature-histogram-bar rect:not(.is-active) {
+  opacity: 0.35;
+}
+
+/* Same look as the map tooltip (.mb-tip); sits above the hovered bar */
+.feature-histogram-tip {
+  position: absolute;
+  z-index: 2;
+  transform: translateY(-100%);
+  pointer-events: none;
+  width: max-content;
+  max-width: 260px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 3px 16px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(1rem);
+  font: 0.8rem/1.35 system-ui, sans-serif;
+  color: var(--dashboard-foreground);
+}
+
+.feature-histogram-tip[hidden] {
+  display: none;
 }
 
 /* Indicators Grid */
@@ -496,9 +500,181 @@ label {
 
 @media (min-width: 800px) {
   .region-card-wrapper {
-    width: 550px;
-    max-width: 550px;
+    width: 460px;
+    max-width: 460px;
   }
+}
+
+/* Region card header: kicker + accent rule, then name/ranking left and a small histogram right */
+.region-card-kicker {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.region-card-summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: start;
+}
+
+.region-card-info {
+  min-width: 0;
+}
+
+.region-card-name {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--card-text);
+}
+
+.region-card-rank-context {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--card-text);
+  cursor: help;
+}
+
+.region-card-rank-line {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--card-text);
+}
+
+.region-card-rank-line .rank-pos {
+  color: var(--accent);
+}
+
+.region-card-mini-hist {
+  width: 220px;
+}
+
+.region-card-mini-hist-caption {
+  margin-bottom: 4px;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--card-text);
+}
+
+/* Counts are per property (latest certificate); link to the methodology */
+.dedup-note {
+  display: block;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--card-text);
+  opacity: 0.75;
+}
+
+.dedup-note a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.cluster-zone-stats .dedup-note {
+  margin-top: -6px;
+}
+
+/* Indicators table: label | thin bar | value + unit.
+   Rows share the table's columns (subgrid), so every bar track has the same width and x. */
+.region-card-indicators {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px minmax(92px, auto);
+  column-gap: 10px;
+}
+
+/* Drawn scrollbar beside the indicators table, shown only while rows overflow
+   (mobile max-height). Native bars are hidden: iOS never shows them. */
+.rc-ind-scroll {
+  position: relative;
+}
+
+.region-card-indicators {
+  scrollbar-width: none;
+}
+
+.region-card-indicators::-webkit-scrollbar {
+  display: none;
+}
+
+.rc-ind-scrollbar {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.rc-ind-thumb {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.rc-ind-scroll.is-scrollable .rc-ind-scrollbar {
+  display: block;
+}
+
+.rc-ind-scroll.is-scrollable .region-card-indicators {
+  padding-right: 10px;
+}
+
+.rc-ind-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 6px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--card-text);
+}
+
+.rc-ind-row:last-child {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.rc-ind-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: #eee;
+  overflow: hidden;
+}
+
+.rc-ind-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.rc-ind-value {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rc-ind-unit {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.75;
 }
 
 /* Text halo effect (for charts) */
@@ -523,24 +699,537 @@ label {
     0.5px 0.5px 3px #ffffff33;
 }
 
+/* ========================================
+   Top Card
+   ======================================== */
+
+/* Single vertical frame: tabs, phrase, selectors, controls card.
+   The region card shares the same surface. */
+.cluster-top-card,
+.region-card-wrapper {
+  background: #fff;
+  backdrop-filter: none;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.1);
+  color: var(--card-text);
+  padding: 15px 10px;
+  gap: 10px;
+}
+
+.cluster-top-card h3 {
+  margin: 0;
+  /* Framework sets text-wrap: balance on headings, which leaves the right side empty */
+  text-wrap: pretty;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--card-text);
+}
+
+.cluster-top-card h3 strong {
+  font-weight: 700;
+}
+
+/* Mode tabs (Territoris / Clústers) */
+.mode-tabs {
+  display: flex;
+}
+
 .mode-toggle-btn {
-  padding: 4px 12px;
-  border: 1px solid rgba(0, 0, 0, 0.15);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.5);
+  padding: 0 10px;
+  border: none;
+  border-bottom: 1px solid #d9d9d9;
+  border-radius: 0;
+  background: none;
   cursor: pointer;
-  font-size: 0.85rem;
   font-family: var(--sans-serif);
-  transition: all 0.15s ease;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: normal;
+  color: #525a61;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 .mode-toggle-btn.active {
-  background: rgba(0, 0, 0, 0.12);
-  font-weight: 600;
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 700;
 }
 
 .mode-toggle-btn:hover:not(.active) {
-  background: rgba(0, 0, 0, 0.06);
+  color: var(--glassText);
+}
+
+.choropleth-body,
+.choropleth-filters,
+.choropleth-collapsible {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Controls stack: first madlib through the distribution plot */
+.choropleth-collapsible {
+  padding: 6px 10px;
+}
+
+/* Cluster indicator selector: label + underlined select */
+.choropleth-selector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.choropleth-selector-label {
+  flex-shrink: 0;
+  width: 106px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
+  color: var(--card-text);
+}
+
+.cluster-top-card form[class^='inputs-'] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+}
+
+/* Chevron is inlined as SVG, so the accent colour is repeated here (%23df2d5f).
+   Selector includes the form to outrank Observable Inputs' `font: inherit`. */
+.cluster-top-card form[class^='inputs-'] select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-width: 0;
+  padding: 1px 25px 1px 10px;
+  border: none;
+  border-bottom: 1px solid var(--accent);
+  border-radius: 0;
+  background: transparent
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23df2d5f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 10px center;
+  color: var(--accent);
+  font-family: var(--sans-serif);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: normal;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.cluster-top-card form[class^='inputs-'] select:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+
+/* Custom indicator dropdown: hidden Inputs.select + trigger button + list */
+.choropleth-select {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.choropleth-select-trigger {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  width: 100%;
+  margin: 0;
+  padding: 1px 25px 1px 10px;
+  border: none;
+  border-bottom: 1px solid var(--accent);
+  border-radius: 0;
+  background: transparent
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23df2d5f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 10px center;
+  color: var(--accent);
+  font-family: var(--sans-serif);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+
+.choropleth-select-trigger:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+
+/* Fixed so it escapes the collapsible's overflow; placed from the wrapper rect in JS */
+.choropleth-select-list {
+  position: fixed;
+  z-index: 20;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.1);
+}
+
+.choropleth-select-list:focus {
+  outline: none;
+}
+
+.choropleth-select-list li {
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--card-text);
+  font-family: var(--sans-serif);
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.choropleth-select-list li.is-active {
+  background: rgba(223, 45, 95, 0.08);
+}
+
+.choropleth-select-list li.is-selected {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.cluster-top-card select option {
+  color: var(--card-text);
+  font-weight: 400;
+}
+
+/* Madlib rows: "Pintar per [select] (i)" / "Filtrar per [select]" */
+.choropleth-madlib {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.choropleth-madlib-label {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: normal;
+  white-space: nowrap;
+  color: var(--card-text);
+}
+
+/* Select sizes to its text so the row reads as a sentence */
+.choropleth-madlib .choropleth-select {
+  flex: 0 1 auto;
+}
+
+/* Income slider + tick plot */
+.choropleth-range {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--card-text);
+}
+
+/* Room for the 18px thumbs between slider and ticks */
+.choropleth-range > .range-slider {
+  margin: 9px 0 18px;
+}
+
+.tick-plot {
+  position: relative;
+}
+
+.tick-plot > svg,
+.tick-plot > div:not(.tick-marker) > svg {
+  display: block;
+  transition: opacity 0.15s ease;
+}
+
+/* Dim the other ticks while a feature is highlighted */
+.tick-plot:has(> .tick-marker:not([hidden])) > svg,
+.tick-plot:has(> .tick-marker:not([hidden])) > div:not(.tick-marker) > svg {
+  opacity: 0.2;
+}
+
+.tick-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  pointer-events: none;
+}
+
+.tick-marker[hidden] {
+  display: none;
+}
+
+.tick-marker-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -2px;
+  width: 4px;
+  border-radius: 1px;
+}
+
+/* Name + value beside the tick; flipped to its left near the right edge */
+.tick-marker-text {
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  white-space: nowrap;
+  color: var(--card-text);
+}
+
+.tick-marker.is-flipped .tick-marker-text {
+  left: auto;
+  right: 6px;
+  align-items: flex-end;
+}
+
+.tick-marker-name,
+.tick-marker-value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tick-marker-name {
+  font-size: 0.7rem;
+  line-height: 14px;
+}
+
+.tick-marker-value {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 17px;
+}
+
+/* Distribution chart + hover marker */
+.distribution {
+  position: relative;
+}
+
+.distribution > svg,
+.distribution > div:not(.distribution-marker) > svg {
+  display: block;
+}
+
+.distribution .distribution-class {
+  transition: opacity 0.15s ease;
+}
+
+/* Dim the other classes while a feature is highlighted (as in the tick plot) */
+.distribution:has(> .distribution-marker:not([hidden])):has(.distribution-class.is-active)
+  .distribution-class:not(.is-active) {
+  opacity: 0.2;
+}
+
+.distribution-marker {
+  position: absolute;
+  top: 0;
+  height: 128px; /* DISTRIBUTION_HEIGHT in distributionChart.js */
+  width: 0;
+  pointer-events: none;
+}
+
+.distribution-marker[hidden] {
+  display: none;
+}
+
+.distribution-marker-rule {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--card-text);
+}
+
+/* Name + value block: starts at the rule, or ends at it when flipped */
+.distribution-marker-text {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  white-space: nowrap;
+}
+
+.distribution-marker.is-flipped .distribution-marker-text {
+  left: auto;
+  right: 4px;
+  align-items: flex-end;
+}
+
+/* Out-of-domain value: no rule; arrow beside the value, pointing outwards */
+.distribution-marker-value-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.distribution-marker-arrow {
+  display: none;
+  flex-shrink: 0;
+  color: var(--card-text);
+}
+
+.distribution-marker.is-below .distribution-marker-rule,
+.distribution-marker.is-above .distribution-marker-rule {
+  display: none;
+}
+
+.distribution-marker.is-below .distribution-marker-arrow {
+  display: block;
+}
+
+.distribution-marker.is-above .distribution-marker-arrow {
+  display: block;
+  order: 1;
+  transform: rotate(180deg);
+}
+
+.distribution-marker.is-below .distribution-marker-text {
+  left: 0;
+}
+
+.distribution-marker.is-above .distribution-marker-text {
+  left: auto;
+  right: 0;
+  align-items: flex-end;
+}
+
+.distribution-marker-name,
+.distribution-marker-value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.distribution-marker-name,
+.distribution-caption {
+  font-size: 0.7rem;
+  line-height: 14px;
+  color: #6b6b6b;
+}
+
+.distribution-marker-value,
+.distribution-value {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 17px;
+  color: var(--card-text);
+}
+
+/* Min / max annotations under the baseline */
+.distribution-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 0;
+}
+
+/* Short tick under each end of the curve, tying it to its label */
+.distribution-end {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 8px;
+}
+
+.distribution-end::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 6px;
+  background: var(--card-text);
+}
+
+.distribution-end--right {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.distribution-end--right::before {
+  left: auto;
+  right: 0;
+}
+
+/* Info tooltip (popup is appended to <body>) */
+.info-tooltip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  color: var(--card-text);
+  cursor: help;
+  border-radius: 50%;
+}
+
+.info-tooltip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.info-tooltip-popup {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  max-width: 240px;
+  padding: 8px 12px;
+  border: 1px solid #b9b9b9;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--card-text);
+  font-family: var(--sans-serif);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.info-tooltip-popup.visible {
+  opacity: 1;
+}
+
+.info-tooltip-arrow {
+  position: absolute;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  background: #fff;
+  transform: rotate(45deg);
+}
+
+/* Border only on the arrow's outer edges, continuing the box border */
+.info-tooltip-popup[data-placement="top"] .info-tooltip-arrow {
+  border-right: 1px solid #b9b9b9;
+  border-bottom: 1px solid #b9b9b9;
+}
+.info-tooltip-popup[data-placement="bottom"] .info-tooltip-arrow {
+  border-left: 1px solid #b9b9b9;
+  border-top: 1px solid #b9b9b9;
+}
+.info-tooltip-popup[data-placement="left"] .info-tooltip-arrow {
+  border-top: 1px solid #b9b9b9;
+  border-right: 1px solid #b9b9b9;
+}
+.info-tooltip-popup[data-placement="right"] .info-tooltip-arrow {
+  border-bottom: 1px solid #b9b9b9;
+  border-left: 1px solid #b9b9b9;
 }
 
 /* ========================================
@@ -734,11 +1423,11 @@ a.cluster-modal-ref {
   opacity: 0;
 }
 
-/* Viewport stats panel inside Top Card */
+/* Viewport stats panel inside Top Card: two rows (zone info / selector + legend) */
 .cluster-zone-stats {
-  border-top: 1px solid rgba(0, 0, 0, 0.08);
-  padding-top: 8px;
-  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 /* ========================================
@@ -750,94 +1439,81 @@ a.cluster-modal-ref {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 2px;
   flex-wrap: wrap;
-}
-
-.cluster-pintar-per {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.82rem;
-  color: black;
-}
-
-.cluster-pintar-label {
-  white-space: nowrap;
 }
 
 /* ========================================
    Cluster Zone Stats
    ======================================== */
 
-/* Default (medium): zone info on top, 3-col stats+ramps below */
-.cluster-zone-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.cluster-zone-info {
-  color: black;
+.cluster-row {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 2px 10px;
-  font-size: 0.78rem;
-  letter-spacing: 0.05em;
+  gap: 10px 40px;
 }
 
-/* Stats area: 3 equal columns, stretches to fill parent height */
-.cluster-stats-area {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 4px 10px;
-  align-self: stretch;
+/* Selector + legend: ramp lines up with the select underline */
+.cluster-row--controls {
+  align-items: flex-end;
 }
 
-/* Each stat column: stat cell grows, ramp pins to bottom */
-.cluster-stat-col {
-  display: flex;
-  flex-direction: column;
+.cluster-zone-title,
+.cluster-zone-surface {
+  font-size: 16px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: -0.01em;
+  color: var(--card-text);
+}
+
+.cluster-zone-title strong,
+.cluster-zone-surface strong {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cluster-zone-title strong {
+  text-transform: uppercase;
+}
+
+.cluster-selector {
+  flex: 0 1 270px;
   min-width: 0;
 }
 
-.cluster-stat-cell {
+.cluster-selector .choropleth-selector-label {
+  width: auto;
+}
+
+/* Legend: info + label + value on top, ramp with filled mean dot below */
+.cluster-legend {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 4px;
+  flex: 0 1 215px;
   min-width: 0;
-  flex: 1;
 }
 
-.cluster-ramp-bar {
-  margin-top: auto;
-}
-
-.cluster-stat-value-row {
+.cluster-legend-header {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
+  font-size: 12px;
+  line-height: normal;
+  color: var(--card-text);
 }
 
-.cluster-stat-label {
-  font-size: 0.78rem;
+.cluster-legend-label {
+  min-width: 0;
 }
 
-.cluster-stat-cell .cluster-stat-value {
-  font-weight: 600;
-  font-size: 0.92rem;
+.cluster-legend-value {
+  margin-left: auto;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.cluster-stat-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  display: inline-block;
 }
 
 /* ========================================
@@ -849,23 +1525,22 @@ a.cluster-modal-ref {
   border-radius: 3px;
   position: relative;
   overflow: visible;
-  margin-top: 12px;
 }
 
 .cluster-ramp-dot {
   position: absolute;
-  width: 8px;
-  height: 8px;
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
   border-radius: 50%;
-  background: #fff;
-  border: 1.5px solid rgba(0, 0, 0, 0.5);
+  border: 2px solid #fff;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.3);
   top: 50%;
   transform: translate(-50%, -50%);
 }
 
 /* ========================================
-   Large screens (≥800px): single row
-   zone info left + 3 stat cols right
+   Large screens (≥800px)
    ======================================== */
 
 @media (min-width: 800px) {
@@ -875,29 +1550,17 @@ a.cluster-modal-ref {
   }
 
   .cluster-top-card.cluster-mode {
-    width: auto !important;
-    max-width: calc(70vw - 2rem) !important;
+    width: 580px !important;
+    max-width: calc(100vw - 4rem) !important;
   }
 
-  .cluster-zone-layout {
-    flex-direction: row;
-    align-items: stretch;
-    gap: 16px;
+  .cluster-row {
+    flex-wrap: nowrap;
   }
 
-  .cluster-zone-info {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: 4px;
-    flex: 1;
-    flex-shrink: 0;
-    min-width: 160px;
-  }
-
-  .cluster-stats-area {
-    flex: 3;
-    gap: 24px;
+  .cluster-zone-title,
+  .cluster-zone-surface {
+    white-space: nowrap;
   }
 }
 
@@ -911,9 +1574,19 @@ a.cluster-modal-ref {
    ======================================== */
 
 @media (max-width: 600px) {
+  /* No left toggle strip on mobile (top bar instead): symmetric 0.5rem gaps.
+     Top margin keeps the top card just below the mobile nav bar. */
+  #observablehq-center {
+    margin: 2.5rem 0.5rem 2rem;
+  }
+
   .cluster-top-card {
     width: auto !important;
-    max-width: calc(100vw - 2rem) !important;
+    max-width: calc(100vw - 1.4rem) !important;
+  }
+
+  .region-card-wrapper {
+    max-width: calc(100vw - 1.4rem);
   }
 
   .cluster-card-header {
@@ -921,56 +1594,102 @@ a.cluster-modal-ref {
     margin-bottom: 0px;
   }
 
-  /* Single column stats, each as a horizontal label + value row */
-  .cluster-stats-area {
-    grid-template-columns: 1fr;
-    gap: 3px;
+  .cluster-top-card,
+  .region-card-wrapper {
+    box-shadow: 1px 4px 4px rgba(0, 0, 0, 0.25);
   }
 
-  .cluster-stat-col {
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
+  .mode-toggle-btn,
+  .cluster-top-card h3 {
+    font-size: 12px;
+  }
+
+  .region-card-name {
+    font-size: 15px;
+  }
+
+  .region-card-mini-hist {
+    width: 150px;
+  }
+
+  .rc-ind-row {
+    font-size: 12px;
+    padding: 4px 0;
+  }
+
+  .region-card-indicators {
+    max-height: 120px;
+    overflow-y: auto;
+  }
+
+  /* Filters + chart become a second card pinned to the bottom of the screen */
+  .choropleth-filters {
+    position: fixed;
+    /* Align with the top card: body padding (0.2rem) + #observablehq-center margin (0.5rem) */
+    left: 0.7rem;
+    right: 0.7rem;
+    bottom: 1rem;
+    z-index: 10;
+    gap: 0;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    padding: 15px 10px;
+    border-radius: var(--card-radius);
+    background: #fff;
+    box-shadow: 1px 4px 4px rgba(0, 0, 0, 0.25);
+  }
+
+  .choropleth-selector-label,
+  .cluster-top-card form[class^='inputs-'] select {
+    font-size: 10px;
+  }
+
+  .choropleth-collapse-label {
+    font-weight: 700;
+  }
+
+  .choropleth-madlib-label {
+    font-size: 11px;
+  }
+
+  .distribution-marker-name,
+  .tick-marker-name,
+  .distribution-caption {
+    font-size: 10px;
+    line-height: 12px;
+  }
+
+  .distribution-marker-value,
+  .tick-marker-value,
+  .distribution-value {
+    font-size: 11px;
+    line-height: 14px;
+  }
+
+  .choropleth-select-trigger,
+  .choropleth-select-list li {
+    font-size: 10px;
+  }
+
+  /* Cluster rows stack; legend takes full width */
+  .cluster-row {
+    flex-direction: column;
+    align-items: stretch;
     gap: 8px;
   }
 
-  /* Hide ramps on small screens */
-  .cluster-ramp-bar {
-    display: none;
+  .cluster-selector,
+  .cluster-legend {
+    flex: 1 1 auto;
   }
 
-  /* Stat cell: label left, value+dot right */
-  .cluster-stat-cell {
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    flex: 1;
+  .cluster-zone-title,
+  .cluster-zone-surface {
+    font-size: 12px;
   }
 
-  /* Smaller info phrase heading */
-  .card h3 {
-    font-size: 13px;
-  }
-
-  /* Tighter selector gap + less bottom margin */
-  .choropleth-selectors-wrapper {
-    gap: 4px !important;
-    margin-bottom: 8px !important;
-  }
-
-  /* Label and input side-by-side */
-  .choropleth-selector {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .choropleth-selector p {
-    white-space: nowrap;
-    flex-shrink: 0;
-    font-size: 0.78rem;
+  .cluster-legend-header {
+    font-size: 10px;
   }
 
   /* Reduce space between top card and region card */
@@ -984,19 +1703,6 @@ a.cluster-modal-ref {
 
   .region-card-wrapper {
     margin-bottom: 1rem;
-  }
-
-  /* Truncate ranking labels at ~20 chars */
-  .ranking-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 20ch;
-  }
-
-  /* Hide ranking positions on small screens */
-  .ranking-grid {
-    display: none;
   }
 
   /* Tighter region card padding (1.5rem → 0.75rem) and gaps */
@@ -1020,39 +1726,34 @@ a.cluster-modal-ref {
     gap: 0.3rem;
   }
 
-  /* Compact ranking items (0.75rem 1rem → 4px 8px) */
-  .ranking-item {
-    padding: 4px 8px;
-  }
-
-  /* Smaller select inputs inside choropleth selectors */
-  .choropleth-selector select {
-    font-size: 0.78rem;
-  }
-
-  /* Remove Observable default margins on Inputs.select inside choropleth selectors */
-  .choropleth-selector form[class^='inputs-'] {
-    margin: 0;
-  }
-
   /* Collapsible toggle button */
   .choropleth-collapse-toggle {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
     width: 100%;
     background: none;
     border: none;
-    border-top: 1px solid rgba(0, 0, 0, 0.1);
-    padding: 6px 0;
-    margin-top: 4px;
+    padding: 0 10px 0 0;
     cursor: pointer;
-    font-size: 0.82rem;
-    color: var(--glassText);
+    font-family: var(--sans-serif);
+    font-size: 12px;
+    font-weight: 500;
+    color: #777;
+  }
+
+  .choropleth-collapse-toggle:focus {
+    outline: none;
+  }
+
+  .choropleth-collapse-toggle:focus-visible {
+    outline: 2px solid var(--accent-soft);
+    border-radius: 4px;
   }
 
   .choropleth-collapse-icon {
-    font-size: 0.7rem;
+    color: var(--glassText);
     transition: transform 0.25s ease;
   }
 
@@ -1063,10 +1764,14 @@ a.cluster-modal-ref {
   .choropleth-collapsible {
     overflow: hidden;
     max-height: 2000px;
-    transition: max-height 0.3s ease;
+    margin-top: 10px;
+    transition: max-height 0.3s ease, margin-top 0.3s ease, padding 0.3s ease;
   }
 
   .choropleth-collapsible.is-collapsed {
     max-height: 0;
+    margin-top: 0;
+    padding-top: 0;
+    padding-bottom: 0;
   }
 }

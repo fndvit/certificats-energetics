@@ -19,13 +19,12 @@ export class MapBase {
       minZoom: MapBase.defaults.minZoom,
       maxZoom: MapBase.defaults.maxZoom,
       accessToken: this.accessToken,
+      attributionControl: false,
       style: 'mapbox://styles/fndvit/clvnpq95k01jg01qz1px52jzf'
     });
 
-    this.map.addControl(
-      new mapboxgl.NavigationControl({ showCompass: false, showZoom: true }),
-      'top-right'
-    );
+    // Mapbox and OpenStreetMap licences require visible attribution: keep it, compact.
+    this.map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
   }
 
   destroy() {

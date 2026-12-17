@@ -1,4 +1,3 @@
-import * as d3 from 'npm:d3';
 
 /**
  * Parses geographic codes to human-readable names.
@@ -111,20 +110,6 @@ export function getHoveredInfo(
 }
 
 /**
- * Creates a D3 threshold scale for tick colors.
- *
- * @param {number} val - Value to map to color
- * @param {Object} emissionsIndicator - Emissions indicator with colors property
- * @returns {string} Color hex code
- */
-export function getTickColor(val, emissionsIndicator) {
-  return d3.scaleThreshold(
-    Array.from({ length: 7 }, (_, i) => i),
-    emissionsIndicator.colors
-  )(val);
-}
-
-/**
  * Converts first character of string to lowercase.
  *
  * @param {string} str - Input string
@@ -169,12 +154,31 @@ function calculateRanking(featureId, data, valueKey = 'value', reverseRank = fal
 }
 
 /**
+ * Short semantic label locating a feature within the ranking, by tercile.
+ * Ranking is ascending, so position 1 = best (A grade / lowest emissions).
+ *
+ * @param {{position:number, total:number}|null} ranking - From calculateRanking()
+ * @param {Object} indicator - Emissions indicator metadata (with `histogram.source`)
+ * @param {number} level - Geographic level (0=seccions, 1=municipis, 2=comarques); sets the article's gender
+ * @returns {string} Label, or '' without a ranking
+ */
+export function rankBucketLabel(ranking, indicator, level) {
+  if (!ranking) return '';
+  const t = ranking.total > 1 ? (ranking.position - 1) / (ranking.total - 1) : 0.5;
+  const bucket = t < 1 / 3 ? 0 : t <= 2 / 3 ? 1 : 2;
+  const art = level === 1 ? 'els' : 'les';
+  const labels = indicator.histogram.source.startsWith('qual_')
+    ? [`Entre ${art} més eficients`, 'Moderadament eficient', `Entre ${art} menys eficients`]
+    : [`Entre ${art} que menys emeten`, 'Emissions moderades', `Entre ${art} que més emeten`];
+  return labels[bucket];
+}
+
+/**
  * Gets comprehensive region data for the clicked feature card.
- * Includes all energy/emissions/buildings indicators and rankings.
+ * Includes all energy/emissions/buildings indicators and the emissions ranking.
  *
  * @param {string} featureId - ID of the clicked feature
  * @param {number} level - Geographic level index (0=seccen, 1=mun, 2=com)
- * @param {Array} incomeIndicatorData - Processed income data with sorted values
  * @param {Array} emissionsData - Processed emissions data (sorted)
  * @param {Object} municipisDict - Municipality lookup dictionary
  * @param {Map} datasetLookup - Pre-computed dataset lookup by feature ID
@@ -183,7 +187,6 @@ function calculateRanking(featureId, data, valueKey = 'value', reverseRank = fal
 export function getRegionCardData(
   featureId,
   level,
-  incomeIndicatorData,
   emissionsData,
   municipisDict,
   datasetLookup
@@ -210,14 +213,6 @@ export function getRegionCardData(
     meanCost: rawData.mean_cost
   };
 
-  // Calculate rankings for selected indicators
-  // Income ranking (only if level < 2, since regions don't have income data)
-  // reverseRank=true because higher income should have lower rank number
-  const incomeRanking =
-    level < 2 && incomeIndicatorData[level]?.values
-      ? calculateRanking(featureId, incomeIndicatorData[level].values, 'value', true)
-      : null;
-
   // Emissions ranking
   const emissionsRanking = calculateRanking(featureId, emissionsData, 'emissionsValue');
 
@@ -226,7 +221,6 @@ export function getRegionCardData(
     names,
     indicators,
     rankings: {
-      income: incomeRanking,
       emissions: emissionsRanking
     }
   };
