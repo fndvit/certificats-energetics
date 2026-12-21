@@ -42,7 +42,9 @@ COLUMNS_IN_USE = [
 ]
 
 # Raw API fields the pipeline reads: everything in COLUMNS_IN_USE under its
-# original name, plus the UTM coordinates used to derive MUNDISSEC.
+# original name, plus the UTM coordinates. MUNDISSEC is derived from
+# latitud/longitud; UTM is only cross-checked against them (see
+# data_processing._check_utm_agreement) and then dropped.
 RAW_COLUMNS_IN_USE = sorted(
     {"utm_x", "utm_y", "data_entrada", *RENAMINGS}
     | (set(COLUMNS_IN_USE) - {"MUNDISSEC", *RENAMINGS.values()})

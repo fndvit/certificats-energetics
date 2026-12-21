@@ -25,6 +25,9 @@ npm run deploy     # Deploy to Observable
    - `certificats-points.parquet` — Individual certificates with coordinates, qualifications and `MUNDISSEC` (used to find the properties inside a clicked feature)
    - Aggregated JSON by level: `seccen_aggregates.json` (census sections), `mun_aggregates.json` (municipalities), `com_aggregates.json` (regions)
    - Aggregates and points are **deduplicated per property** (latest valid certificate, `assign_property_key` / `keep_latest_per_property` in `scripts/data_processing.py`), so the choropleth and the cluster map count the same entries. Rules are documented in `src/metodologia.md`; each run's counts go to `dedup_stats.json`, which that page loads.
+   - Census sections (`MUNDISSEC`) come from a spatial join of the API's `latitud`/`longitud`. The API's `utm_x`/`utm_y` are only cross-checked: the portal published them without their decimal point in December 2026, which emptied that week's data.
+   - **Guards against bad source data**: every cleaning step that drops rows goes through `_drop_rows`, which fails the run above a set share (`MAX_DROP_*` in `scripts/data_processing.py`). Then `scripts/validate_data.py` compares the new `src/data/` with the `data-last-good` tag and fails if counts, feature coverage or columns fall. A failed run commits nothing and uploads its data and log as a workflow artifact. For a deliberate large drop (such as new dedup rules), run the workflow by hand with `allow_shrink`.
+   - The `data-last-good` tag moves to each data commit that passed validation. Restore with `git checkout data-last-good -- src/data`.
 
 2. **Components** in `src/components/`:
    - `map/mapBase.js` — `MapBase` class: initializes Mapbox GL map instance

@@ -11,13 +11,34 @@ import zipfile
 import geopandas as gpd
 import pandas as pd
 import requests
-from shapely.geometry import Point
 from sklearn.preprocessing import LabelEncoder
 
 from columns import COLUMNS_IN_USE, RENAMINGS
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
+
+
+class DataQualityError(RuntimeError):
+    """A cleaning step dropped more rows than expected: the input has likely changed."""
+
+
+def _drop_rows(df: pd.DataFrame, mask: pd.Series, reason: str, max_fraction: float) -> pd.DataFrame:
+    """Drop the rows in ``mask``, log how many, and fail if they are too many.
+
+    Every row-dropping step goes through here so that a change in the source
+    data (a renamed field, a new format) stops the run instead of silently
+    emptying the dataset.
+    """
+    n, total = int(mask.sum()), len(df)
+    fraction = n / total if total else 0.0
+    logger.info("Dropping %d rows: %s (%.2f%% of %d)", n, reason, fraction * 100, total)
+    if fraction > max_fraction:
+        raise DataQualityError(
+            f"Dropped {n} of {total} rows ({fraction:.1%}) for '{reason}', "
+            f"above the {max_fraction:.0%} limit: check the source data"
+        )
+    return df[~mask]
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -118,6 +139,16 @@ PROVINCIES_DICT = {
     "43": "Tarragona",
 }
 
+# Bounding box around Catalonia (WGS84); points outside it are bad coordinates
+CATALONIA_BBOX = {"lat": (40.5, 42.9), "lon": (0.1, 3.4)}
+
+# Largest share of rows each cleaning step may drop before the run fails
+MAX_DROP_NO_COORDS = 0.05
+MAX_DROP_OUTSIDE_BBOX = 0.01
+MAX_DROP_BAD_DATE = 0.01
+MAX_DROP_NO_SECTION = 0.01
+MAX_DROP_OUTLIERS = 0.05
+
 # INE table codes for the household income (renda) dataset
 RENDES_TABLE_CODES = [30896, 31079, 31016, 31223]
 
@@ -167,30 +198,66 @@ def build_municipi_dict() -> dict:
 
 
 def delete_nas(df: pd.DataFrame) -> pd.DataFrame:
-    """Drop rows that lack GPS coordinates or an entry date.
+    """Drop rows that lack coordinates or an entry date, or lie outside Catalonia.
 
     Rows without ``data_entrada`` cannot be placed on the observatory's
     timeline, so they are discarded rather than kept with an unknown date.
-    The number of rows dropped for each reason is logged.
+    Coordinates are ``latitud`` / ``longitud``, which also locate the points on
+    the map (see ``generate_mundissec``).
     """
-    no_coords = df["utm_x"].isna() | df["utm_y"].isna()
-    no_date = df["data_entrada"].isna()
-    logger.info(
-        "Dropping %d rows without coordinates and %d more without data_entrada "
-        "(of %d)",
-        no_coords.sum(),
-        (no_date & ~no_coords).sum(),
-        len(df),
+    for column in ("latitud", "longitud"):
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+    df = _drop_rows(
+        df, df["latitud"].isna() | df["longitud"].isna(), "no coordinates", MAX_DROP_NO_COORDS
     )
-    return df[~(no_coords | no_date)]
+    df = _drop_rows(df, df["data_entrada"].isna(), "no data_entrada", MAX_DROP_BAD_DATE)
+    (lat_min, lat_max), (lon_min, lon_max) = CATALONIA_BBOX["lat"], CATALONIA_BBOX["lon"]
+    outside = ~(
+        df["latitud"].between(lat_min, lat_max) & df["longitud"].between(lon_min, lon_max)
+    )
+    return _drop_rows(df, outside, "coordinates outside Catalonia", MAX_DROP_OUTSIDE_BBOX)
+
+
+def _check_utm_agreement(df: pd.DataFrame, points: gpd.GeoSeries) -> None:
+    """Log how well the API's UTM coordinates agree with its latitude/longitude.
+
+    Only a consistency check: MUNDISSEC is derived from lat/lon. Both describe
+    the same point (0 m apart until December 2026, when the portal published
+    ``utm_x`` / ``utm_y`` without their decimal point). A disagreement means one
+    of the two was corrupted upstream; the bounding-box and census-section
+    limits catch it if lat/lon are the broken ones.
+    """
+    if "utm_x" not in df.columns or "utm_y" not in df.columns:
+        logger.warning("UTM check skipped: utm_x / utm_y not in the raw data")
+        return
+    utm_x = pd.to_numeric(df["utm_x"], errors="coerce")
+    utm_y = pd.to_numeric(df["utm_y"], errors="coerce")
+    has_utm = utm_x.notna() & utm_y.notna()
+    utm_points = gpd.GeoSeries(
+        gpd.points_from_xy(utm_x[has_utm], utm_y[has_utm]), index=df.index[has_utm], crs=points.crs
+    )
+    agree = int((utm_points.distance(points[has_utm]) <= 1.0).sum())
+    total = int(has_utm.sum())
+    share = agree / total if total else 1.0
+    logger.info("UTM check: %d of %d rows within 1 m of their lat/lon (%.2f%%)", agree, total, share * 100)
+    if share < 0.99:
+        logger.warning(
+            "UTM coordinates disagree with lat/lon for %.1f%% of rows: the source's "
+            "utm_x / utm_y look corrupted. MUNDISSEC is derived from lat/lon, so the "
+            "run continues.",
+            (1 - share) * 100,
+        )
 
 
 def generate_mundissec(df: pd.DataFrame) -> pd.DataFrame:
     """Spatially join certificates to census sections and append MUNDISSEC.
 
     Reads the shapefile bundled in ``static/bseccenv10sh1f1_20240101_0.zip``,
-    extracts it, then performs a point-in-polygon join using the UTM-31N
-    coordinates stored in ``utm_x`` / ``utm_y``.
+    extracts it, then performs a point-in-polygon join using ``latitud`` /
+    ``longitud`` (WGS84) reprojected to the shapefile's CRS (ETRS89 / UTM 31N).
+    These are the coordinates the map draws each point at, so a point and the
+    section it is counted in always agree. The API's ``utm_x`` / ``utm_y`` are
+    only cross-checked (``_check_utm_agreement``).
     """
     logger.info("Generating MUNDISSEC...")
 
@@ -212,11 +279,19 @@ def generate_mundissec(df: pd.DataFrame) -> pd.DataFrame:
     shapefile_path = shp_files[0]
     ceccsen = gpd.read_file(shapefile_path)
 
-    geometry = [Point(xy) for xy in zip(df["utm_x"], df["utm_y"])]
-    mundissec_gdf = gpd.GeoDataFrame(df, geometry=geometry, crs="EPSG:25831")
+    points = gpd.GeoSeries(
+        gpd.points_from_xy(df["longitud"], df["latitud"]), index=df.index, crs="EPSG:4326"
+    ).to_crs(ceccsen.crs)
+    _check_utm_agreement(df, points)
 
+    mundissec_gdf = gpd.GeoDataFrame(df, geometry=points)
     full_df_mundissec = gpd.sjoin(mundissec_gdf, ceccsen, how="left", predicate="within")
     full_df_mundissec = full_df_mundissec.drop(columns=["index_right"])
+
+    duplicated = full_df_mundissec.index.duplicated(keep="first")
+    if duplicated.any():
+        logger.warning("%d points matched more than one census section; keeping the first", duplicated.sum())
+        full_df_mundissec = full_df_mundissec[~duplicated]
 
     return full_df_mundissec
 
@@ -253,16 +328,15 @@ def cast_columns(df: pd.DataFrame) -> pd.DataFrame:
     # single format from the first row would coerce the rest to NaT, and
     # dayfirst=True would swap day and month whenever the day is <= 12.
     df["data_entrada"] = pd.to_datetime(df["data_entrada"], format="ISO8601", errors="coerce")
-    unparseable = df["data_entrada"].isna()
-    logger.info("Dropping %d rows with an unparseable data_entrada", unparseable.sum())
-    df = df[~unparseable]
+    df = _drop_rows(df, df["data_entrada"].isna(), "unparseable data_entrada", MAX_DROP_BAD_DATE)
     # Keep the exact day for deduplication ("certified on the same day" rules
     # in assign_property_key); it is dropped before saving.
     df["data_entrada_dia"] = df["data_entrada"].dt.normalize()
     df["data_entrada"] = df["data_entrada"].dt.to_period("M").dt.to_timestamp()
 
-    # Drop the ~24 records that did not match any census section polygon
-    df = df.dropna(subset=["MUNDISSEC"])
+    # Normally ~20 points fall in no census section polygon (on the coast or
+    # the border). Many more means the coordinates are wrong.
+    df = _drop_rows(df, df["MUNDISSEC"].isna(), "no census section match", MAX_DROP_NO_SECTION)
     df["MUNDISSEC"] = df["MUNDISSEC"].astype(str).str.zfill(11)
 
     df["qual_emissions"] = df["qual_emissions"].map(QUALIFICATIONS_NUMERICAL_EQUIVALENCE)
@@ -384,9 +458,18 @@ def remove_outliers(df: pd.DataFrame) -> pd.DataFrame:
     are intentionally dropped here.
     """
     logger.info("Removing outliers...")
+    n_before = len(df)
     df = df[df["emissions_de_co2"] >= 0]
     upper_bound = df["emissions_de_co2"].quantile(0.975)
     df = df[df["emissions_de_co2"] <= upper_bound]
+    dropped = n_before - len(df)
+    logger.info("Dropping %d rows: negative, missing or top-2.5%% emissions (%.2f%% of %d)",
+                dropped, dropped / n_before * 100 if n_before else 0, n_before)
+    # 2.5% are the top quantile by design; the rest are negative or missing
+    if n_before and dropped / n_before > 0.025 + MAX_DROP_OUTLIERS:
+        raise DataQualityError(
+            f"Outlier removal dropped {dropped} of {n_before} rows: check emissions_de_co2"
+        )
     return df
 
 
@@ -406,6 +489,14 @@ def regenerate_codes(
     df = df.copy()
 
     df["codi_poblacio"] = df["MUNDISSEC"].str[:6]
+    unknown = ~df["codi_poblacio"].isin(municipi_dict.keys())
+    if unknown.any():
+        logger.warning(
+            "%d rows in %d municipalities missing from the idescat dictionary: %s",
+            unknown.sum(),
+            df.loc[unknown, "codi_poblacio"].nunique(),
+            sorted(df.loc[unknown, "codi_poblacio"].unique())[:10],
+        )
 
     df["codi_comarca"] = df["codi_poblacio"].map(
         lambda codi: municipi_dict.get(codi, {}).get("codi_comarca", 0)
@@ -1014,8 +1105,8 @@ def process_certificates_dataset(
     """Run the full cleaning pipeline on the raw certificates DataFrame.
 
     Steps (in order):
-    1. Drop rows with missing coordinates or entry date.
-    2. Spatial join to census section polygons (generates MUNDISSEC).
+    1. Drop rows with missing coordinates or entry date, or outside Catalonia.
+    2. Spatial join of lat/lon to census section polygons (generates MUNDISSEC).
     3. Rename raw API columns to short names.
     4. Keep only the columns needed downstream.
     5. Cast types and apply domain rules.
