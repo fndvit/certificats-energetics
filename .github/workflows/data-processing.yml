@@ -66,7 +66,9 @@ jobs:
 
       - name: Move the data-last-good tag
         # Restore by hand with: git checkout data-last-good -- src/data
-        if: steps.commit.outputs.committed == 'true'
+        # Only runs on main move the tag: a test run on another branch must
+        # not replace the snapshot.
+        if: steps.commit.outputs.committed == 'true' && github.ref == 'refs/heads/main'
         run: |
           git tag -f data-last-good
           git push -f origin refs/tags/data-last-good
