@@ -2,8 +2,18 @@ name: Data Update
 
 on:
   workflow_dispatch:
+    inputs:
+      allow_shrink:
+        description: 'Accept a large drop vs the last validated data (e.g. new dedup rules)'
+        type: boolean
+        default: false
   schedule:
     - cron: '0 0 * * 0' # Runs sundays at midnight
+
+defaults:
+  run:
+    # Explicit bash adds -o pipefail, so a failing script piped into tee fails the step
+    shell: bash
 
 jobs:
   fetch-and-process:
@@ -12,6 +22,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+
+      - name: Fetch the last validated data tag
+        # Shallow: the full history carries every past parquet. Without the tag,
+        # validate_data.py falls back to comparing with HEAD.
+        run: git fetch --depth=1 origin tag data-last-good || echo "No data-last-good tag yet"
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -24,18 +39,44 @@ jobs:
         run: pip install -r scripts/requirements.txt
 
       - name: Fetch raw data
-        run: python scripts/fetch_certificates.py
+        run: python scripts/fetch_certificates.py 2>&1 | tee -a pipeline.log
 
       - name: Fetch municipis data
-        run: python scripts/fetch_municipis.py
+        run: python scripts/fetch_municipis.py 2>&1 | tee -a pipeline.log
 
       - name: Run data cleaning script
-        run: python scripts/data_processing.py
+        run: python scripts/data_processing.py 2>&1 | tee -a pipeline.log
+
+      - name: Validate processed data
+        run: python scripts/validate_data.py ${{ inputs.allow_shrink && '--allow-shrink' || '' }} 2>&1 | tee -a pipeline.log
 
       - name: Commit and push processed data
+        id: commit
         run: |
           git config --global user.name "github-actions"
           git config --global user.email "github-actions@github.com"
           git add src/data/certificats.parquet src/data/municipis.parquet src/data/labels.json src/data/municipisDict.json src/data/seccen_aggregates.json src/data/mun_aggregates.json src/data/com_aggregates.json src/data/certificats-points.parquet src/data/dedup_stats.json
-          git diff --cached --quiet || git commit -m "Update processed data [$(date -u +%Y-%m-%d)]"
-          git push
+          if git diff --cached --quiet; then
+            echo "No data changes."
+          else
+            git commit -m "Update processed data [$(date -u +%Y-%m-%d)]"
+            git push
+            echo "committed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Move the data-last-good tag
+        # Restore by hand with: git checkout data-last-good -- src/data
+        if: steps.commit.outputs.committed == 'true'
+        run: |
+          git tag -f data-last-good
+          git push -f origin refs/tags/data-last-good
+
+      - name: Upload data and logs of the failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-data-run
+          path: |
+            pipeline.log
+            src/data/
+          retention-days: 7
