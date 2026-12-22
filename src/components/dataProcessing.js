@@ -39,19 +39,14 @@ export function getEmissionsIndicatorData(indicator, datasets) {
     } else if (indicator.binOperation === 'logarithmic') {
       const min = d3.min(emissionsIndicatorArray);
       const max = d3.max(emissionsIndicatorArray);
-      const nClasses = indicator.colors.length;
 
       const logMin = Math.log10(min);
       const logMax = Math.log10(max);
 
-      const logStops = Array.from({ length: nClasses }, (_, i) =>
-        Math.pow(10, logMin + (i * (logMax - logMin)) / (nClasses - 1))
+      // nClasses equal intervals in log scale need nClasses - 1 interior thresholds
+      thresholds = Array.from({ length: nClasses - 1 }, (_, i) =>
+        Math.pow(10, logMin + ((i + 1) * (logMax - logMin)) / nClasses)
       );
-
-      logStops[0] = min;
-      logStops[logStops.length - 1] = max;
-
-      thresholds = logStops.slice(1);
 
       bins = d3
         .bin()
