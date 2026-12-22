@@ -10,12 +10,17 @@
 :root {
   --mobile-nav-height: 3rem;
   --sidebar-text: #40474e;
+  /* Fixed here rather than taken from the page's theme, so every page's sidebar looks the same */
+  --sidebar-font: 'neue-haas-grotesk-display', sans-serif;
+  --sidebar-icon: #767676;
+  --sidebar-strip: #eaeaea;
   --mobile-nav-close-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M5 5l14 14M19 5L5 19'/%3E%3C/svg%3E");
 }
 
 /* Sidebar toggle: show a subtle strip when collapsed */
 #observablehq-sidebar-toggle {
-  background: var(--theme-background-alt);
+  background: var(--sidebar-strip);
+  color: var(--sidebar-icon);
   opacity: 0.6;
   border-right: 1px solid rgba(0, 0, 0, 0.08);
   transition: opacity 150ms ease;
@@ -29,10 +34,11 @@
   opacity: 1;
 }
 
-/* Sidebar width: the framework's default (it reaches the centred content on wide
-   screens). Kept in a variable so the close button can follow it; eina.css pins it. */
+/* Sidebar width: 200px on every page, instead of the framework's 272px that grows on
+   wide screens. Kept in a variable so the close button can follow it. The open-sidebar
+   content offsets in site.css and eina.css assume this width. */
 #observablehq-sidebar {
-  --nav-sidebar-width: calc(272px + var(--observablehq-sidebar-padding-left));
+  --nav-sidebar-width: 200px;
   width: var(--nav-sidebar-width);
 }
 
@@ -45,6 +51,7 @@
   left: calc(var(--nav-sidebar-width) - 2rem);
   right: auto;
   height: 2rem;
+  color: var(--sidebar-icon);
   visibility: hidden; /* position:fixed escapes the sidebar's visibility:hidden */
 }
 /* Reveal only while the sidebar is actually open */
@@ -72,6 +79,7 @@
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
   color: var(--sidebar-text);
+  font-family: var(--sidebar-font);
 }
 
 #observablehq-sidebar:focus-within,
@@ -126,10 +134,12 @@
   display: none;
 }
 
-/* Desktop: the divider spans the full sidebar width */
+/* Desktop: the divider spans the full sidebar width, and a faint line separates
+   the sidebar from the page */
 @media (min-width: 601px) {
   #observablehq-sidebar {
     padding: 0 0 2rem;
+    border-right: 1px solid rgba(0, 0, 0, 0.12);
   }
 
   #observablehq-sidebar > ol:first-child {
@@ -181,7 +191,7 @@
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     color: var(--sidebar-text);
-    font: 900 16px var(--sans-serif);
+    font: 900 16px var(--sidebar-font);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }

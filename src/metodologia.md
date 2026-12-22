@@ -10,90 +10,142 @@ const pct = (n, d) => d ? `${((100 * n) / d).toLocaleString("ca-ES", {maximumFra
 const dataCa = (iso) => new Date(iso).toLocaleDateString("ca-ES", {day: "numeric", month: "long", year: "numeric"});
 ```
 
+```js
+// Where the downloaded certificates end up: shown, repeated, or discarded in cleaning.
+// The three parts add up to stats.raw_certificates.
+const recompte = [
+  {label: "Immobles que mostrem", n: stats.per_property, color: "#df2d5f"},
+  {label: "Certificats repetits del mateix immoble", n: stats.removed_as_recertifications, color: "#a3a3a3"},
+  {label: "Descartats: sense ubicació o amb valors d'emissions atípics (anomalies)", n: stats.raw_certificates - stats.certificates_after_cleaning, color: "#dcdcdc"}
+];
+
+function recompteFigure(width) {
+  const total = stats.raw_certificates;
+  const bar = Plot.plot({
+    width: Math.min(width, 640),
+    height: 22,
+    margin: 0,
+    x: {axis: null, domain: [0, total]},
+    y: {axis: null},
+    marks: [Plot.barX(recompte, {x: "n", fill: "color", stroke: "white", strokeWidth: 1})]
+  });
+  bar.setAttribute("aria-hidden", "true");
+  const items = recompte.map((d) => html`<li>
+    <span class="recompte-swatch" style="background:${d.color}"></span>
+    <span>${d.label}: <strong>${fmt(d.n)}</strong> (${pct(d.n, total)})</span>
+  </li>`);
+  const description = recompte.map((d) => `${d.label}: ${fmt(d.n)}, ${pct(d.n, total)}`).join("; ");
+  return html`<figure class="recompte" role="img" aria-label=${`Dels ${fmt(total)} certificats descarregats. ${description}.`}>
+    ${bar}
+    <ul class="recompte-llegenda">${items}</ul>
+  </figure>`;
+}
+```
+
+```js
+import {getEmissionsIndicatorData} from "./components/dataProcessing.js";
+import {emissionsIndicatorsMeta} from "./components/indicatorsMeta.js";
+
+// Example of the map classes: the tool's default indicator, by municipality.
+// Same row filter and class computation as the map in eina.md, so they always match.
+const classesIndicator = emissionsIndicatorsMeta[0];
+const municipis = (await FileAttachment("./data/mun_aggregates.json").json()).filter((d) => d.mean_emissions);
+const classes = getEmissionsIndicatorData(classesIndicator, [municipis])[0].bins.map((bin, i) => ({
+  x0: bin.x0,
+  x1: bin.x1,
+  n: bin.length,
+  color: classesIndicator.colors[i]
+}));
+
+function classesFigure(width) {
+  const dec = (v) => v.toLocaleString("ca-ES", {maximumFractionDigits: 2});
+  const describe = (d) => `De ${dec(d.x0)} a ${dec(d.x1)}: ${fmt(d.n)} municipis`;
+  const plot = Plot.plot({
+    width: Math.min(width, 640),
+    height: 300,
+    marginLeft: 44,
+    marginBottom: 40,
+    style: {fontSize: "12px"},
+    x: {label: `${classesIndicator.name} (1 = A, 7 = G)`, labelAnchor: "center", labelArrow: "none", tickFormat: dec},
+    y: {label: "Nombre de municipis", grid: true, ticks: 5, tickFormat: fmt},
+    marks: [
+      Plot.rect(classes, {x1: "x0", x2: "x1", y1: 0, y2: "n", fill: "color", inset: 0}),
+      Plot.ruleY([0]),
+      Plot.tip(classes, Plot.pointerX({x: (d) => (d.x0 + d.x1) / 2, y: "n", title: describe}))
+    ]
+  });
+  const caption = "Exemple: les set classes de la qualificació mitjana d'energia per municipi. L'amplada de cada barra indica els valors que inclou la classe, i l'alçada, quants municipis hi ha.";
+  plot.setAttribute("role", "img");
+  plot.setAttribute("aria-label", `Municipis per classe. ${classes.map(describe).join("; ")}.`);
+  return html`<figure class="classes">${plot}<figcaption>${caption}</figcaption></figure>`;
+}
+```
+
+<style>
+.recompte { margin: 1rem 0 1.5rem; max-width: 640px; }
+.recompte-llegenda { list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 14px; color: var(--theme-foreground-muted); }
+.recompte-llegenda li { display: flex; align-items: baseline; gap: 0.5rem; margin: 0.15rem 0; }
+.recompte-llegenda strong { color: var(--theme-foreground); font-weight: 600; }
+.recompte-swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
+.classes { margin: 1rem 0 1.5rem; max-width: 640px; }
+.classes figcaption { margin-top: 0.5rem; font-size: 14px; color: var(--theme-foreground-muted); }
+.variable { color: var(--accent, #df2d5f); font-weight: 700; }
+#observablehq-toc { --theme-foreground-focus: var(--accent, #df2d5f); }
+#observablehq-main h2 { font-size: 20px; }
+</style>
+
 # Metodologia
+
+Les dades les proporciona l'[Institut Català d'Energia (ICAEN)](https://icaen.gencat.cat/ca/inici) i estan allotjades al portal de dades obertes de Catalunya, al [registre de certificats d'eficiència energètica d'edificis](https://analisi.transparenciacatalunya.cat/Energia/Certificats-d-efici-ncia-energ-tica-d-edificis/j6ii-t3w2). Cada setmana en descarreguem la versió completa i la tornem a processar. La darrera actualització és del <strong class="variable">${dataCa(stats.run_date)}</strong>, i el certificat més recent que conté és del <strong class="variable">${dataCa(stats.latest_certificate_date)}</strong>. Si una descàrrega arriba incompleta o amb dades estranyes, no la publiquem i l'eina continua amb la darrera versió correcta.
+
+La majoria de certificats es fan per vendre (la meitat) o llogar (un terç) l'immoble. Per tant, el registre no és un cens de tots els edificis, sinó dels que han necessitat un certificat, en aquest cas des de finals de 2016.
+
+Dels <strong class="variable">${fmt(stats.raw_certificates)}</strong> certificats descarregats, en mostrem <strong class="variable">${fmt(stats.per_property)}</strong>, un per immoble. La resta són certificats repetits d'un mateix immoble o registres que no podem fer servir:
+
+```js
+recompteFigure(width)
+```
+
+## Colors del mapa
+
+Els colors del mapa per zones no corresponen a valors fixos. A cada nivell (municipis, comarques o seccions censals, les petites zones en què es divideixen els municipis per a les estadístiques) agrupem les zones en set classes de valors semblants, amb un mètode de ruptures naturals (*ckmeans*), i cada classe té un color. Per tant, el color diu com és una zona respecte a les altres del mateix nivell: una zona amb el color de la A no té necessàriament una qualificació mitjana A. Les emissions totals, que varien molt d'una zona a l'altra, es classifiquen en escala logarítmica.
+
+```js
+classesFigure(width)
+```
+
+## On és cada certificat
+
+Situem cada certificat al mapa amb les coordenades que porta el registre. A partir d'aquest punt sabem a quina secció censal, municipi i comarca pertany.
+
+Prop d'un 2 % dels certificats no tenen coordenades i els descartem. També descartem els pocs punts que no cauen dins de cap secció censal.
+
+## Valors atípics d'emissions
+
+Alguns certificats tenen valors d'emissions de CO₂ per metre quadrat atípics (*outliers*), molt allunyats de la resta. Perquè aquestes anomalies no distorsionin les mitjanes i les dades siguin més fàcils de llegir i comparar, descartem el 2,5 % de certificats amb els valors més alts.
 
 <h2 id="deduplicacio-de-certificats">Deduplicació de certificats</h2>
 
-Totes les vistes de l'eina (el mapa per zones, l'histograma, el mapa de punts i els recomptes) mostren **una entrada per immoble, amb el seu certificat vàlid més recent**. Aquesta secció explica com passem dels certificats del registre a immobles, quines proves hi ha darrere de cada regla i on es poden equivocar.
+El registre recull certificats, no immobles. Un mateix pis en pot tenir diversos, perquè es torna a certificar quan es ven, es lloga o el certificat caduca. Si els comptéssim tots, els immobles certificats més vegades pesarien més que la resta. Per això totes les vistes de l'eina mostren **una entrada per immoble, amb el seu certificat vàlid més recent**.
 
-Les xifres d'aquesta pàgina s'actualitzen amb cada càrrega setmanal de dades (darrera execució: ${dataCa(stats.run_date)}; certificat més recent: ${dataCa(stats.latest_certificate_date)}). Les que porten la marca *(anàlisi)* venen de l'estudi inicial sobre la descàrrega completa del registre (1.341.614 certificats) i no s'actualitzen soles.
+Per saber quins certificats són del mateix immoble, partim de la referència cadastral, el codi que el Cadastre assigna a cada immoble. Però algunes referències, sobretot les acabades en `0001`, cobreixen diversos habitatges d'un mateix edifici. En aquests casos separem els certificats per pis i porta, després d'unificar les diferents maneres d'escriure'ls (`1r`, `01` i `1` compten igual). Els certificats d'un edifici sencer es tracten a part dels dels seus pisos. I quan una referència sense pis ni porta té dos certificats el mateix dia, els separem si la superfície és clarament diferent.
 
-### El problema
+Quan no estem segurs que dos certificats són del mateix immoble, els mantenim separats.
 
-El [registre de certificats d'eficiència energètica](https://analisi.transparenciacatalunya.cat/Energia/Certificats-d-efici-ncia-energ-tica-d-edificis/j6ii-t3w2) recull **certificats**, no immobles:
+En la darrera actualització, la deduplicació treu <strong class="variable">${fmt(stats.removed_as_recertifications)}</strong> certificats (<strong class="variable">${pct(stats.removed_as_recertifications, stats.certificates_after_cleaning)}</strong> dels vàlids). Com que ens quedem el més recent, si un immoble s'ha rehabilitat i s'ha tornat a certificar, en veiem l'estat actual.
 
-- un mateix immoble pot tenir diversos certificats (perquè s'ha tornat a certificar en vendre'l o llogar-lo, perquè el certificat ha caducat o perquè s'ha entrat dues vegades);
-- una mateixa referència cadastral pot correspondre a diversos habitatges.
+## Indicadors per zona
 
-Si comptéssim tots els certificats, els immobles certificats més d'una vegada pesarien més que la resta. Si en guardéssim un per referència cadastral, faríem desaparèixer habitatges diferents que comparteixen referència.
+Per a cada secció censal, municipi i comarca calculem:
 
-### Què és la referència cadastral
+- **Qualificació mitjana**: convertim les lletres en números (A = 1 … G = 7) i en fem la mitjana. Un 3,4 vol dir entre C i D, no una lletra concreta.
+- **Mitjana d'emissions**: la mitjana de les emissions per m² dels immobles de la zona. No es pondera per la superfície: un pis petit pesa igual que un de gran.
+- **Emissions totals**: les emissions per m² de cada immoble multiplicades per la seva superfície, sumades per a tota la zona. Depenen tant de l'eficiència dels immobles com de quants n'hi ha de certificats.
 
-Segons la [Direcció General del Cadastre](https://www.catastro.hacienda.gob.es/ayuda/referencia_catastral.htm), la referència cadastral té 20 caràcters:
+Les zones amb pocs immobles certificats (unes quantes desenes de seccions censals i de municipis en tenen menys de 10) poden tenir valors extrems per atzar.
 
-- **urbana**: 7 de la finca, 7 del full del plànol, **4 de l'immoble dins de la finca** i 2 de control;
-- **rústica**: província (2), municipi (3), sector (1), polígon (3), parcel·la (5), i els mateixos 4 caràcters d'immoble i 2 de control.
+Uns pocs immobles no tenen qualificació d'emissions: es mantenen, però no compten per a la mitjana d'aquesta qualificació i al mapa de punts es veuen en gris. Un cost anual d'energia de 0 € en un immoble que consumeix energia es considera un error i es tracta com a dada absent.
 
-Els caràcters 15–18 identifiquen l'immoble dins de la finca, però **la definició no diu si aquest immoble és un sol habitatge o un edifici sencer amb diversos habitatges**. El codi `0001` vol dir simplement "el primer (o l'únic) immoble de la finca". Per tant, la referència sola no ens diu si dos certificats amb la mateixa referència són el mateix habitatge. Ho decidim a partir del que mostren les dades.
+## Renda
 
-### Proves utilitzades
-
-**Les referències són fiables.** Els dos caràcters de control es poden recalcular amb l'algorisme oficial. Els superen el 99,999 % de les referències de 20 caràcters (8 errors en 1,16 milions) *(anàlisi)*, de manera que el registre les valida en entrar-les: les repeticions no són errors de tecleig. En la darrera execució hi ha ${fmt(stats.references_invalid)} certificats amb referència no vàlida o d'una llargada inesperada, i ${fmt(stats.references_parcel_only)} amb referència de 14 caràcters (només la finca, sense codi d'immoble).
-
-**El pis i la porta.** El registre també recull l'escala, el pis i la porta. Hem comparat, per a cada grup de referències repetides, quina part mostra més d'un pis o porta diferent. Com a referència del "soroll" (variants d'escriptura com `6è 2a` i `06 02`) prenem les referències `0002` o superiors en finques amb diversos codis, que gairebé segur són un sol immoble cadascuna:
-
-| Referències repetides, agrupades per | Part amb més d'un pis/porta *(anàlisi)* |
-|---|---|
-| `0002`+ en finques amb diversos codis (soroll de referència) | 33 % |
-| `0002`+ en finques amb un sol codi a les dades | 42 % |
-| `0001` en finques amb diversos codis | 68 % |
-| `0001` en finques amb un sol codi a les dades | **92 %** (mediana: 3 pisos/portes diferents) |
-
-Les referències `0002`+ queden a prop del soroll: les diferències són variants d'escriptura del mateix habitatge. Les `0001` en queden molt per sobre: sovint cobreixen diversos habitatges. No en sabem la causa (pot ser que l'edifici tingui una sola referència, o que qui certifica usi la primera referència de la finca), però les dades ho mostren clarament.
-
-**Certificats del mateix dia.** 9.960 referències tenen dos o més pisos/portes *diferents* certificats el mateix dia, cosa que no pot ser un sol habitatge certificat de nou. El 81 % són `0001` *(anàlisi)*.
-
-**Finques dividides.** Algunes referències `0001` són en finques que també tenen referències `0002`+. Només un 9 % dels seus certificats repeteixen un pis/porta que ja apareix en una referència germana *(anàlisi)*; aquests casos es tracten a la regla 6.
-
-### Les regles, pas a pas
-
-A cada certificat li assignem una **clau d'immoble** i, al final, en guardem el més recent per clau.
-
-1. **Normalitzar la referència**: majúscules, sense espais, i comprovació dels caràcters de control. Els certificats sense referència compten cadascun com un immoble.
-2. **Codi d'immoble `0002` o superior**: la clau és la referència. Excepció de seguretat: si dos certificats del mateix dia tenen pis/porta diferents **i** superfícies que difereixen més d'un 10 %, la referència es divideix per pis/porta. Quan hi ha proves clares de dos habitatges, no els ajuntem.
-3. **Codi `0000`/`0001`, referència de 14 caràcters o referència no vàlida**: la clau és la referència més el pis i la porta normalitzats (sense tenir en compte l'escala, que sovint falta en un dels dos certificats). Normalització:
-   - majúscules, sense accents ni signes de puntuació, sense zeros a l'esquerra (`01` → `1`) i sense els sufixos ordinals després d'un número (`1r`, `2n`, `3r`, `4t`, `6è`, `1a`, `2º`);
-   - les parts separades es mantenen separades (`1 2` no és el mateix que `12`), i un signe menys davant del pis indica una planta sota rasant, que no s'ajunta mai amb la de sobre (`-1`, `-01`, `-1º` → `S1`);
-   - planta baixa (`BX`, `BJ`, `B`, `BAIXOS`, `BAJO`, `PB`, `0`, `LOC`) → `BX`; entresòl (`EN`, `ENT`, `ENTL`) → `EN`; principal (`PR`, `PRAL`, `PPAL`) → `PR`; àtic (`AT`, `ATIC`) → `AT`;
-   - si un certificat no té pis ni porta i la referència només en té un de conegut, s'assigna a aquest.
-4. **Certificats d'edifici sencer** (*Bloc d'habitatges*, en català o castellà) tenen clau pròpia i no s'ajunten mai amb els certificats d'un pis.
-5. **Immobles sense pis ni porta amb dos certificats o més el mateix dia** (cases en filera, locals): es recorren per data; cada certificat s'afegeix a un subimmoble si la superfície hi difereix menys d'un 10 % i aquell subimmoble no té cap certificat aquell dia. Si no, en comença un de nou.
-6. **Finques dividides**: un certificat `0001` el pis/porta del qual coincideix amb el d'un sol immoble germà (`0002`+ de la mateixa finca) s'hi ajunta: és un pis certificat amb la referència del primer immoble.
-7. **Ens quedem el certificat més recent** de cada clau, després d'eliminar els valors d'emissions negatius o extrems (per sobre del percentil 97,5).
-
-En la darrera execució: ${fmt(stats.rule2_references_split)} referències `0002`+ dividides per l'excepció de la regla 2; ${fmt(stats.rule3_blank_unit_filled)} certificats sense pis/porta assignats a l'únic pis conegut; ${fmt(stats.rule4_block_certificates)} certificats d'edifici sencer; ${fmt(stats.rule5_area_subunits_created)} subimmobles creats per superfície; ${fmt(stats.rule6_sibling_merges)} certificats ajuntats a un immoble germà.
-
-### Principi: ajuntar només amb confiança
-
-Quan no estem segurs que dos certificats són del mateix immoble, els mantenim separats. Els errors coneguts van en aquestes direccions:
-
-- **Lleuger excés** en referències `0001`: un mateix habitatge escrit de dues maneres que la normalització no reconeix (per exemple, `1 1` i `1r A`) compta dues vegades.
-- **Petit dèficit** quan qui certifica ha fet servir una referència vàlida però equivocada, o quan dos habitatges diferents d'una referència `0002`+ tenen certificats en dies diferents.
-
-### Efecte sobre les xifres
-
-<div class="grid grid-cols-4">
-  <div class="card"><h2>Certificats descarregats</h2><span class="big">${fmt(stats.raw_certificates)}</span></div>
-  <div class="card"><h2>Certificats vàlids</h2><span class="big">${fmt(stats.certificates_after_cleaning)}</span><p>amb coordenades, data i emissions dins de rang</p></div>
-  <div class="card"><h2>Més recent per referència</h2><span class="big">${fmt(stats.per_reference)}</span><p>el criteri anterior del mapa de punts</p></div>
-  <div class="card"><h2>Més recent per immoble</h2><span class="big">${fmt(stats.per_property)}</span><p>el criteri actual de totes les vistes</p></div>
-</div>
-
-Respecte als certificats vàlids, la deduplicació en treu ${fmt(stats.removed_as_recertifications)} (${pct(stats.removed_as_recertifications, stats.certificates_after_cleaning)}) com a recertificacions o entrades repetides. Respecte al criteri d'una entrada per referència, recupera ${fmt(stats.per_property - stats.per_reference)} immobles que abans quedaven amagats sota una referència compartida. Ara el mapa per zones i el mapa de punts compten el mateix: **immobles, amb el seu certificat vàlid més recent**.
-
-### Limitacions conegudes
-
-- Els habitatges, els locals (*terciari*) i els edificis sencers es mostren junts a totes les vistes.
-- El certificat més recent pot ser el d'una obra nova que ha substituït un edifici antic. Per a una fotografia del parc actual, és el que volem.
-- Els immobles sense pis ni porta que comparteixen referència (cases en filera, locals d'un centre comercial) es distingeixen només per la superfície i la data, i poden quedar mal separats.
-- ${fmt(stats.missing_qual_emissions)} immobles (${pct(stats.missing_qual_emissions, stats.per_property)}) tenen un certificat sense qualificació d'emissions al registre. Es mantenen, perquè sí que tenen les emissions de CO₂ i la qualificació energètica, però al mapa de punts es veuen en gris i no compten per a la qualificació d'emissions mitjana.
+Les dades de renda són de l'[Atles de distribució de renda de les llars](https://www.ine.es/dyngs/INEbase/es/operacion.htm?c=Estadistica_C&cid=1254736177088&menu=ultiDatos&idp=1254735976608) de l'Institut Nacional d'Estadística (INE) i corresponen a 2022: la mitjana i la mediana de la renda per unitat de consum, una mesura que té en compte quantes persones viuen a cada llar. N'hi ha per a seccions censals i municipis, però no per a comarques. Unes poques seccions censals amb certificats no tenen dada de renda.
