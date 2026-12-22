@@ -4,11 +4,19 @@
 @import url('observablehq:theme-air.css');
 @import url('./mobile-nav.css');
 
-/* Desktop: a faint line separates the open sidebar from the page content.
-   As in the framework's default, the links follow the centred content on wide screens. */
 @media (min-width: 601px) {
-  #observablehq-sidebar {
-    border-right: 1px solid rgba(0, 0, 0, 0.12);
-    padding-left: var(--observablehq-sidebar-padding-left);
+  /* Closed, the sidebar leaves a 2rem strip that fills the page's own margin.
+     Keep the same 3rem gap as when it's open (the framework's open rules are more
+     specific, so they still win). */
+  #observablehq-sidebar-toggle ~ #observablehq-center {
+    padding-left: 3rem;
+  }
+}
+
+/* Open, the sidebar is 200px (mobile-nav.css), not the framework's 272px */
+@media (min-width: calc(912px + 6rem)) {
+  #observablehq-sidebar-toggle:checked ~ #observablehq-center,
+  #observablehq-sidebar-toggle:indeterminate ~ #observablehq-center {
+    --observablehq-inset-left: calc(200px + 1rem);
   }
 }

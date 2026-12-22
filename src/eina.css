@@ -59,12 +59,6 @@ main h2 {
 
 /* Observable layout overrides */
 
-/* Pin sidebar to 200px. The framework's width calc is invalid here
-   (--observablehq-max-width: none), so it would fall to auto. */
-#observablehq-sidebar {
-  --nav-sidebar-width: 200px;
-}
-
 /* Desktop: content sits 1rem right of the 200px sidebar while it is open */
 @media (min-width: calc(912px + 6rem)) {
   #observablehq-sidebar-toggle:checked ~ #observablehq-center,
