@@ -16,7 +16,7 @@ const dataCa = (iso) => new Date(iso).toLocaleDateString("ca-ES", {day: "numeric
 const recompte = [
   {label: "Immobles que mostrem", n: stats.per_property, color: "#df2d5f"},
   {label: "Certificats repetits del mateix immoble", n: stats.removed_as_recertifications, color: "#a3a3a3"},
-  {label: "Descartats: sense ubicació o amb emissions molt altes", n: stats.raw_certificates - stats.certificates_after_cleaning, color: "#dcdcdc"}
+  {label: "Descartats: sense ubicació o amb valors d'emissions atípics (anomalies)", n: stats.raw_certificates - stats.certificates_after_cleaning, color: "#dcdcdc"}
 ];
 
 function recompteFigure(width) {
@@ -42,39 +42,87 @@ function recompteFigure(width) {
 }
 ```
 
+```js
+import {getEmissionsIndicatorData} from "./components/dataProcessing.js";
+import {emissionsIndicatorsMeta} from "./components/indicatorsMeta.js";
+
+// Example of the map classes: the tool's default indicator, by municipality.
+// Same row filter and class computation as the map in eina.md, so they always match.
+const classesIndicator = emissionsIndicatorsMeta[0];
+const municipis = (await FileAttachment("./data/mun_aggregates.json").json()).filter((d) => d.mean_emissions);
+const classes = getEmissionsIndicatorData(classesIndicator, [municipis])[0].bins.map((bin, i) => ({
+  x0: bin.x0,
+  x1: bin.x1,
+  n: bin.length,
+  color: classesIndicator.colors[i]
+}));
+
+function classesFigure(width) {
+  const dec = (v) => v.toLocaleString("ca-ES", {maximumFractionDigits: 2});
+  const describe = (d) => `De ${dec(d.x0)} a ${dec(d.x1)}: ${fmt(d.n)} municipis`;
+  const plot = Plot.plot({
+    width: Math.min(width, 640),
+    height: 300,
+    marginLeft: 44,
+    marginBottom: 40,
+    style: {fontSize: "12px"},
+    x: {label: `${classesIndicator.name} (1 = A, 7 = G)`, labelAnchor: "center", labelArrow: "none", tickFormat: dec},
+    y: {label: "Nombre de municipis", grid: true, ticks: 5, tickFormat: fmt},
+    marks: [
+      Plot.rect(classes, {x1: "x0", x2: "x1", y1: 0, y2: "n", fill: "color", inset: 0}),
+      Plot.ruleY([0]),
+      Plot.tip(classes, Plot.pointerX({x: (d) => (d.x0 + d.x1) / 2, y: "n", title: describe}))
+    ]
+  });
+  const caption = "Exemple: les set classes de la qualificació mitjana d'energia per municipi. L'amplada de cada barra indica els valors que inclou la classe, i l'alçada, quants municipis hi ha.";
+  plot.setAttribute("role", "img");
+  plot.setAttribute("aria-label", `Municipis per classe. ${classes.map(describe).join("; ")}.`);
+  return html`<figure class="classes">${plot}<figcaption>${caption}</figcaption></figure>`;
+}
+```
+
 <style>
 .recompte { margin: 1rem 0 1.5rem; max-width: 640px; }
 .recompte-llegenda { list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 14px; color: var(--theme-foreground-muted); }
 .recompte-llegenda li { display: flex; align-items: baseline; gap: 0.5rem; margin: 0.15rem 0; }
 .recompte-llegenda strong { color: var(--theme-foreground); font-weight: 600; }
 .recompte-swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
+.classes { margin: 1rem 0 1.5rem; max-width: 640px; }
+.classes figcaption { margin-top: 0.5rem; font-size: 14px; color: var(--theme-foreground-muted); }
+.variable { color: var(--accent, #df2d5f); font-weight: 700; }
+#observablehq-toc { --theme-foreground-focus: var(--accent, #df2d5f); }
+#observablehq-main h2 { font-size: 20px; }
 </style>
 
 # Metodologia
 
-Les dades provenen del [registre de certificats d'eficiència energètica d'edificis](https://analisi.transparenciacatalunya.cat/Energia/Certificats-d-efici-ncia-energ-tica-d-edificis/j6ii-t3w2), publicat al portal de dades obertes Transparència Catalunya. Cada setmana en descarreguem la versió completa i la tornem a processar. La darrera actualització és del ${dataCa(stats.run_date)}, i el certificat més recent que conté és del ${dataCa(stats.latest_certificate_date)}. Si una descàrrega arriba incompleta o amb dades estranyes, no la publiquem i l'eina continua amb la darrera versió correcta.
+Les dades les proporciona l'[Institut Català d'Energia (ICAEN)](https://icaen.gencat.cat/ca/inici) i estan allotjades al portal de dades obertes de Catalunya, al [registre de certificats d'eficiència energètica d'edificis](https://analisi.transparenciacatalunya.cat/Energia/Certificats-d-efici-ncia-energ-tica-d-edificis/j6ii-t3w2). Cada setmana en descarreguem la versió completa i la tornem a processar. La darrera actualització és del <strong class="variable">${dataCa(stats.run_date)}</strong>, i el certificat més recent que conté és del <strong class="variable">${dataCa(stats.latest_certificate_date)}</strong>. Si una descàrrega arriba incompleta o amb dades estranyes, no la publiquem i l'eina continua amb la darrera versió correcta.
 
-El registre inclou pisos (uns set de cada deu immobles), cases unifamiliars (uns dos de cada deu), locals i altres immobles no residencials (*terciari*) i edificis sencers, i l'eina els mostra tots junts. La majoria de certificats es fan per vendre (la meitat) o llogar (un terç) l'immoble. Per tant, el registre no és un cens de tots els edificis, sinó dels que han necessitat un certificat, en aquest cas des de finals de 2016.
+La majoria de certificats es fan per vendre (la meitat) o llogar (un terç) l'immoble. Per tant, el registre no és un cens de tots els edificis, sinó dels que han necessitat un certificat, en aquest cas des de finals de 2016.
 
-Dels ${fmt(stats.raw_certificates)} certificats descarregats, en mostrem ${fmt(stats.per_property)}, un per immoble. La resta són certificats repetits d'un mateix immoble o registres que no podem fer servir:
+Dels <strong class="variable">${fmt(stats.raw_certificates)}</strong> certificats descarregats, en mostrem <strong class="variable">${fmt(stats.per_property)}</strong>, un per immoble. La resta són certificats repetits d'un mateix immoble o registres que no podem fer servir:
 
 ```js
 recompteFigure(width)
 ```
 
-Les seccions següents expliquen cada pas.
+## Colors del mapa
+
+Els colors del mapa per zones no corresponen a valors fixos. A cada nivell (municipis, comarques o seccions censals, les petites zones en què es divideixen els municipis per a les estadístiques) agrupem les zones en set classes de valors semblants, amb un mètode de ruptures naturals (*ckmeans*), i cada classe té un color. Per tant, el color diu com és una zona respecte a les altres del mateix nivell: una zona amb el color de la A no té necessàriament una qualificació mitjana A. Les emissions totals, que varien molt d'una zona a l'altra, es classifiquen en escala logarítmica.
+
+```js
+classesFigure(width)
+```
 
 ## On és cada certificat
 
-Situem cada certificat al mapa amb les coordenades que porta el registre. A partir d'aquest punt sabem a quina secció censal (les petites zones en què es divideixen els municipis per a les estadístiques), municipi i comarca pertany.
+Situem cada certificat al mapa amb les coordenades que porta el registre. A partir d'aquest punt sabem a quina secció censal, municipi i comarca pertany.
 
-Prop d'un 2 % dels certificats no tenen coordenades i els descartem. Dos de cada tres són cases unifamiliars, de manera que les cases hi queden una mica infrarepresentades. També descartem els pocs punts que no cauen dins de cap secció censal.
+Prop d'un 2 % dels certificats no tenen coordenades i els descartem. També descartem els pocs punts que no cauen dins de cap secció censal.
 
-## Emissions més altes
+## Valors atípics d'emissions
 
-Descartem el 2,5 % de certificats amb més emissions de CO₂ per metre quadrat, perquè uns pocs valors molt alts no distorsionin les mitjanes. En la darrera actualització, el límit va ser d'uns 89 kg de CO₂ per m² i any.
-
-La majoria d'aquests certificats, però, no semblen errors: tres de cada quatre tenen la qualificació d'emissions G, i sis de cada deu són cases unifamiliars. Per això les mitjanes de l'eina **subestimen lleugerament** les emissions dels immobles menys eficients.
+Alguns certificats tenen valors d'emissions de CO₂ per metre quadrat atípics (*outliers*), molt allunyats de la resta. Perquè aquestes anomalies no distorsionin les mitjanes i les dades siguin més fàcils de llegir i comparar, descartem el 2,5 % de certificats amb els valors més alts.
 
 <h2 id="deduplicacio-de-certificats">Deduplicació de certificats</h2>
 
@@ -82,9 +130,9 @@ El registre recull certificats, no immobles. Un mateix pis en pot tenir diversos
 
 Per saber quins certificats són del mateix immoble, partim de la referència cadastral, el codi que el Cadastre assigna a cada immoble. Però algunes referències, sobretot les acabades en `0001`, cobreixen diversos habitatges d'un mateix edifici. En aquests casos separem els certificats per pis i porta, després d'unificar les diferents maneres d'escriure'ls (`1r`, `01` i `1` compten igual). Els certificats d'un edifici sencer es tracten a part dels dels seus pisos. I quan una referència sense pis ni porta té dos certificats el mateix dia, els separem si la superfície és clarament diferent.
 
-Quan no estem segurs que dos certificats són del mateix immoble, els mantenim separats. Els errors que queden són petits i van en els dos sentits: un pis escrit de dues maneres que no reconeixem pot comptar dues vegades, i dos habitatges que comparteixen referència i no s'han certificat mai el mateix dia poden quedar ajuntats.
+Quan no estem segurs que dos certificats són del mateix immoble, els mantenim separats.
 
-En la darrera actualització, la deduplicació treu ${fmt(stats.removed_as_recertifications)} certificats (${pct(stats.removed_as_recertifications, stats.certificates_after_cleaning)} dels vàlids). Com que ens quedem el més recent, si un immoble s'ha rehabilitat i s'ha tornat a certificar, en veiem l'estat actual.
+En la darrera actualització, la deduplicació treu <strong class="variable">${fmt(stats.removed_as_recertifications)}</strong> certificats (<strong class="variable">${pct(stats.removed_as_recertifications, stats.certificates_after_cleaning)}</strong> dels vàlids). Com que ens quedem el més recent, si un immoble s'ha rehabilitat i s'ha tornat a certificar, en veiem l'estat actual.
 
 ## Indicadors per zona
 
@@ -100,10 +148,4 @@ Uns pocs immobles no tenen qualificació d'emissions: es mantenen, però no comp
 
 ## Renda
 
-Les dades de renda són de l'Institut Nacional d'Estadística (INE) i corresponen a 2022: la mitjana i la mediana de la renda per unitat de consum, una mesura que té en compte quantes persones viuen a cada llar. N'hi ha per a seccions censals i municipis, però no per a comarques. Unes poques seccions censals amb certificats no tenen dada de renda.
-
-En obrir l'eina, el filtre de renda mostra només les zones entre el percentil 25 i el 75, és a dir, la meitat central: queden amagats el quart de zones amb menys renda i el quart amb més. Per veure-les totes, cal obrir el filtre del tot.
-
-## Colors del mapa
-
-Els colors del mapa per zones no corresponen a valors fixos. A cada nivell (seccions censals, municipis o comarques) agrupem les zones en set classes de valors semblants, amb un mètode de ruptures naturals (*ckmeans*), i cada classe té un color. Per tant, el color diu com és una zona respecte a les altres del mateix nivell: una zona amb el color de la A no té necessàriament una qualificació mitjana A. Les emissions totals, que varien molt d'una zona a l'altra, es classifiquen en escala logarítmica.
+Les dades de renda són de l'[Atles de distribució de renda de les llars](https://www.ine.es/dyngs/INEbase/es/operacion.htm?c=Estadistica_C&cid=1254736177088&menu=ultiDatos&idp=1254735976608) de l'Institut Nacional d'Estadística (INE) i corresponen a 2022: la mitjana i la mediana de la renda per unitat de consum, una mesura que té en compte quantes persones viuen a cada llar. N'hi ha per a seccions censals i municipis, però no per a comarques. Unes poques seccions censals amb certificats no tenen dada de renda.
