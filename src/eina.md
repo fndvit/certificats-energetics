@@ -22,6 +22,7 @@ import { qualifColorScheme, emissionsColorScheme } from './components/colors.js'
 import { InfoTooltip } from './components/infoTooltip.js';
 import { distributionChart, distributionScale, markerPosition } from './components/distributionChart.js';
 import { buildFeatureIndex, featureValues, featureHistogram } from './components/featureHistogram.js';
+import { createOnboarding, hasSeenOnboarding } from './components/onboarding.js';
 
 const municipisDict = FileAttachment('./data/municipisDict.json').json();
 const pointsData = await FileAttachment('./data/certificats-points.parquet').parquet();
@@ -711,6 +712,19 @@ const modeToggleButtons = html`<div class="mode-tabs">
 }
 ```
 
+<!--    Onboarding: centered two-step card, shown on the first visit; reopened from the top card    -->
+```js
+const onboarding = createOnboarding();
+// On <body>, so the dimming also covers the sidebar (main has its own stacking context)
+document.body.append(onboarding.element);
+const onboardingButton = onboarding.button;
+if (!hasSeenOnboarding()) onboarding.open(0);
+invalidation.then(() => {
+  onboarding.destroy();
+  onboarding.element.remove();
+});
+```
+
 <!--    Map & HTML    -->
 ```js
 const mapContainer = display(document.createElement("div"));
@@ -1060,6 +1074,7 @@ const bodyContent = mapMode === 'cluster' ? clusterBody : choroplethBody;
   <!-- HEADER ROW: tabs -->
   <div class="cluster-card-header">
     ${modeToggleButtons}
+    ${onboardingButton}
   </div>
   ${bodyContent}
 </div>
