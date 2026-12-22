@@ -526,9 +526,9 @@ def regenerate_codes(
 # The register lists certificates, not properties: a property can be
 # certified several times, and some cadastral references cover several
 # dwellings. These functions give each certificate a ``property_key`` and keep
-# the latest certificate per key. The rules, the evidence behind them and the
-# direction of each known error are documented in src/metodologia.md
-# ("Deduplicació de certificats"); keep both in step.
+# the latest certificate per key. The rules are documented in
+# assign_property_key; src/metodologia.md ("Deduplicació de certificats")
+# explains them in plain language for the public: keep both in step.
 # ---------------------------------------------------------------------------
 
 CADASTRAL_CHECK_WEIGHTS = [13, 15, 12, 5, 4, 17, 9, 21, 3, 7, 1]
@@ -719,7 +719,7 @@ def _merge_into_sibling_units(
 
 
 def assign_property_key(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
-    """Give each certificate a ``property_key`` (rules 1–6, see src/metodologia.md).
+    """Give each certificate a ``property_key`` (rules 1–6 below; summarized for the public in src/metodologia.md).
 
     1. Normalize the reference (uppercase, no spaces) and validate its control
        characters. Certificates without a reference are each their own
