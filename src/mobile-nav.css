@@ -147,9 +147,9 @@
   }
 
   #observablehq-sidebar > ol:first-child > li > a {
-    /* Narrow sides so the title wraps as "Certificats Energètics / de Catalunya"
+    /* Sides set so the title wraps as "Certificats Energètics / de Catalunya"
        in the 200px sidebar */
-    padding: 1.5rem 0.5rem 1rem;
+    padding: 1.5rem 1.75rem 1rem 0.5rem;
     font-size: 16px;
   }
 

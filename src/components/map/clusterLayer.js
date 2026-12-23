@@ -122,6 +122,7 @@ export class ClusterLayer {
     const emissionsCol = pointsData.getChild('emissions_de_co2');
     const refCol = pointsData.getChild('referencia_cadastral');
     const metresCol = pointsData.getChild('metres_cadastre');
+    const typeCol = pointsData.getChild('us_edifici');
 
     let emissionsMin = Infinity;
     let emissionsMax = -Infinity;
@@ -140,7 +141,8 @@ export class ClusterLayer {
           qual_energia: toNumberOrNull(qualEnergiaCol.get(i)),
           qual_emissions: toNumberOrNull(qualEmissionsCol.get(i)),
           emissions_de_co2: isFinite(emissions) ? emissions : null,
-          metres_cadastre: metresCol ? Number(metresCol.get(i)) || null : null
+          metres_cadastre: metresCol ? Number(metresCol.get(i)) || null : null,
+          us_edifici: typeCol ? toNumberOrNull(typeCol.get(i)) : null
         },
         geometry: {
           type: 'Point',
@@ -311,10 +313,11 @@ export class ClusterLayer {
             if (err) return;
             const refs = leaves.map((f) => f.properties.referencia_cadastral);
             const vals = leaves.map((f) => f.properties[this.currentIndicator.key]);
+            const types = leaves.map((f) => f.properties.us_edifici);
             const coords = leaves.map((f) => f.geometry.coordinates);
             document.dispatchEvent(
               new CustomEvent('cluster-click', {
-                detail: { refs, vals, coords, indicator: this.currentIndicator },
+                detail: { refs, vals, types, coords, indicator: this.currentIndicator },
                 bubbles: true
               })
             );
@@ -334,6 +337,7 @@ export class ClusterLayer {
           detail: {
             refs: [props.referencia_cadastral],
             vals: [props[this.currentIndicator.key]],
+            types: [props.us_edifici],
             coords,
             indicator: this.currentIndicator
           },

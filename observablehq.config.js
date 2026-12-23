@@ -9,13 +9,17 @@ export default {
   pages: [
     { name: 'Pàgina inicial', path: '/' },
     { name: 'Eina de decisions', path: 'eina.html' },
+    { name: 'Observatori', path: 'observatori.html' },
     { name: 'Metodologia', path: 'metodologia.html' }
   ],
 
   // Content to add to the head of the page, e.g. for a favicon:
+  // The stylesheet is ViT's font kit (Neue Haas Grotesk and Merriweather).
   // The script closes the mobile menu when a page link is followed (like the X does),
   // so the framework doesn't persist it as open and restore it on the next page.
   head: `<link rel="icon" href="observable.png" type="image/png" sizes="32x32">
+<link rel="preconnect" href="https://use.typekit.net" crossorigin>
+<link rel="stylesheet" href="https://use.typekit.net/vpz4xzt.css">
 <script>
 addEventListener("click", (event) => {
   const toggle = document.querySelector("#observablehq-sidebar-toggle");

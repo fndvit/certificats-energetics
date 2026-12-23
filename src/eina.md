@@ -22,9 +22,11 @@ import { qualifColorScheme, emissionsColorScheme } from './components/colors.js'
 import { InfoTooltip } from './components/infoTooltip.js';
 import { distributionChart, distributionScale, markerPosition } from './components/distributionChart.js';
 import { buildFeatureIndex, featureValues, featureHistogram } from './components/featureHistogram.js';
+import { buildingTypeName } from './components/buildingTypes.js';
 import { createOnboarding, hasSeenOnboarding } from './components/onboarding.js';
 
 const municipisDict = FileAttachment('./data/municipisDict.json').json();
+const labels = FileAttachment('./data/labels.json').json();
 const pointsData = await FileAttachment('./data/certificats-points.parquet').parquet();
 
 const emissionsCol = pointsData.getChild('emissions_de_co2');
@@ -1266,7 +1268,7 @@ const copyRef = async (ref) => {
 };
 
 const clusterModal = () => {
-  const { refs, vals, coords, indicator } = clusterModalData;
+  const { refs, vals, types, coords, indicator } = clusterModalData;
   const fmt = d3.format(',.2f');
   const handleClose = () => {
     setShowClusterModal(false);
@@ -1282,11 +1284,13 @@ const clusterModal = () => {
         <ul class="cluster-modal-list">
           ${refs.map((ref, i) => {
             const [lon, lat] = coords?.[i] ?? [];
+            const type = buildingTypeName(labels.us_edifici, types?.[i]);
             const mapsUrl = lat != null
               ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lon}`
               : null;
             return html`
               <li>
+                <div class="cluster-modal-item">
                 <span class="cluster-modal-ref-group">
                   ${mapsUrl
                     ? html`<a class="cluster-modal-ref" href=${mapsUrl} target="_blank" rel="noopener" title="Obre a Google Maps Street View">${ref}</a>`
@@ -1294,6 +1298,8 @@ const clusterModal = () => {
                   }
                   <button class="cluster-modal-copy" onclick=${() => copyRef(ref)} title="Copia la referència cadastral">Copia</button>
                 </span>
+                ${type ? html`<span class="cluster-modal-type">${type}</span>` : ''}
+                </div>
                 ${indicator.type === 'qual'
                   ? html`<span class="cluster-modal-qual qual-${vals[i]}">${QUAL_LABELS[vals[i] - 1] ?? '—'}</span>`
                   : html`<span class="cluster-modal-value">${vals[i] != null ? fmt(vals[i]) : '—'} <small>${indicator.units}</small></span>`

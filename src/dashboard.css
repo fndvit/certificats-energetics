@@ -1,177 +1,268 @@
-@import url('observablehq:default.css');
-@import url('observablehq:theme-air.css');
-@import url('./mobile-nav.css');
+/* Observatori page. Shared type, colors and navigation come from site.css. */
+@import url('./site.css');
+@import url('./range-slider.css');
 
 :root {
-  --sans-serif: 'neue-haas-grotesk-display', sans-serif;
-  --serif: merriweather, serif;
-  --indicadorEmissions: #f75757;
-  --indicadorDemografic: #577ff7;
-  --dashboard-foreground: #000;
-  --dashboard-foreground-muted: #606060;
-  --dashboard-background: #f2f2f2;
-  --dashboard-background-alt: #fff;
-
-  --theme-background: #f2f2f2;
-  --theme-background-alt: #eaeaea;
-  --theme-foreground-muted: #767676;
-  --theme-background-faint: #dcdcdc;
-  --theme-foreground-focus: #3f62aa;
-  --theme-foreground-cards: #c0c6cd;
-
-  /* 
-  --theme-background: #f3f3f3;
-  --theme-background-alt: #f3f3f3;
-  --theme-foreground-alt: #007EBB;
-  --theme-foreground-muted: #505050;
-  --theme-foreground-faint: #f3f3f3;
-  --theme-foreground-fainter: #f3f3f3;
-  --theme-foreground-faintest: #f3f3f3;
-  --theme-foreground-focus: #f3f3f3; */
+  --card-text: #58595a;
+  --observablehq-max-width: 1440px;
 }
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
+.carregant {
   font-family: var(--sans-serif);
-  font-weight: 600;
+  font-size: 14px;
+  color: var(--theme-foreground-muted);
 }
 
-main h2 {
-  font-style: normal;
-  font-weight: 500;
-  color: var(--dashboard-foreground-muted);
-}
-
+/* Cards: same surface as Eina's and the landing page's */
 .card {
-  background-color: var(--dashboard-background-alt);
+  margin: 0;
+  padding: 20px;
+  border: none;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.1);
+  color: var(--card-text);
+  container-type: normal;
 }
 
-.card h1,
-.card h2 {
-  font-weight: 600;
-}
-.card h3,
-li,
-label {
-  font-weight: 500;
+#observablehq-main .card h3 {
+  max-width: none;
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--card-text);
 }
 
-.card h1 {
-  font-size: 1.5rem;
-}
-.card h2 {
-  font-size: 1.2rem;
-  font-weight: 600;
-  color: var(--dashboard-foreground);
-}
-.card h3 {
-  font-size: 1rem;
-}
-.card h4 {
-  font-size: 0.85rem;
+.card svg {
+  max-width: 100%;
 }
 
-.grafic {
-  padding-top: 1rem;
+.observatori-figure {
+  max-width: none;
+  margin: 1.5rem 0 0;
 }
 
-/* Sidebar toggle: show a subtle strip when collapsed */
-#observablehq-sidebar-toggle {
-  background: var(--theme-background-alt);
-  opacity: 0.6;
-  border-right: 1px solid rgba(0, 0, 0, 0.08);
-  transition: opacity 150ms ease;
+.observatori-figure figcaption,
+#observablehq-main .explorer-nota {
+  max-width: 640px;
+  margin-top: 1rem;
+  font-family: var(--sans-serif);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--card-text);
 }
-#observablehq-sidebar-toggle:hover {
-  opacity: 1;
+
+/* First line of a chart tooltip: the letter, building code or municipality */
+.observatori-figure g[aria-label='tip'] text > tspan:first-child {
+  font-weight: 700;
 }
-#observablehq-sidebar-toggle:checked {
+
+.observatori-parella {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 20px;
+}
+
+.llegenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-bottom: 12px;
+  font-family: var(--sans-serif);
+  font-size: 14px;
+}
+
+.llegenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.llegenda i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.llegenda svg {
+  flex: none;
+}
+
+.poblacio-interval {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 420px;
+  margin: 0 9px 20px 0;
+  font-family: var(--sans-serif);
+  font-size: 14px;
+}
+
+.poblacio-interval .range-slider {
+  margin-left: 9px; /* half a thumb, so the first one lines up with the text */
+  width: calc(100% - 9px);
+}
+
+.poblacio-buit {
+  padding: 40px 0;
+  font-family: var(--sans-serif);
+  font-size: 14px;
+}
+
+/* Letters in a title, in their class color */
+.lletra-e {
+  color: #fbaa91;
+}
+.lletra-f {
+  color: #f1727a;
+}
+.lletra-g {
+  color: #e51e69;
+}
+
+/* Explorer */
+.explorer {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 1.5rem;
+  font-family: var(--sans-serif);
+}
+
+.explorer > .card {
+  grid-column: span 2;
+}
+
+.explorer > .explorer-wide {
+  grid-column: 1 / -1;
+}
+
+.explorer-plot {
+  min-width: 0;
+}
+
+.explorer-plot svg {
+  font-family: var(--sans-serif);
+  font-size: 13px;
+}
+
+.explorer-plot--bars svg {
+  cursor: pointer;
+}
+
+.explorer-plot .selection {
+  fill: #313539;
+  fill-opacity: 0.2;
+  stroke: #313539;
+}
+
+.explorer-total {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+
+.explorer-total-n {
+  font-size: 40px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.explorer-totals dl {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+
+.explorer-totals dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid #e6e6e6;
+}
+
+.explorer-totals dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.explorer-places {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.explorer-places label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.explorer-places label > span {
+  flex: 0 0 68px;
+}
+
+.explorer-places select,
+.explorer-places input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 4px;
+  border: none;
+  border-bottom: 1px solid #b9b9b9;
+  border-radius: 0;
   background: none;
-  border-right: none;
-  opacity: 1;
+  font: 500 14px var(--sans-serif);
+  color: #313539;
 }
 
-/* Close button: position:fixed to escape the position:sticky <ol> containing block */
-#observablehq-sidebar-close {
-  position: fixed;
-  top: 50%;
-  transform: translateY(-50%);
-  left: calc(272px + var(--observablehq-sidebar-padding-left) - 2rem);
-  right: auto;
-  height: 2rem;
-  visibility: hidden;
+.explorer-places :focus-visible,
+.explorer-reset:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
-#observablehq-sidebar-toggle:checked ~ #observablehq-sidebar #observablehq-sidebar-close {
-  visibility: visible;
+
+.explorer-places input[aria-invalid='true'] {
+  border-bottom: 2px solid var(--accent);
 }
-@media (min-width: calc(640px + 6rem + 272px)) {
-  #observablehq-sidebar-toggle:indeterminate ~ #observablehq-sidebar #observablehq-sidebar-close {
-    visibility: visible;
+
+.explorer-reset {
+  align-self: flex-start;
+  margin-top: 16px;
+  padding: 8px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 20px;
+  background: #fff;
+  font: 700 14px var(--sans-serif);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.explorer-reset:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+@media (max-width: 1200px) {
+  .explorer > .card {
+    grid-column: span 3;
+  }
+  .explorer > .explorer-wide,
+  .explorer > .explorer-last, /* odd one out in two columns */
+  .explorer > .explorer-filters {
+    grid-column: 1 / -1;
   }
 }
 
-#observablehq-main,
-#observablehq-header,
-#observablehq-footer {
-  max-width: none;
-}
-
-.indicador-emissions {
-  color: var(--indicadorEmissions) !important;
-}
-
-.indicador-demografic {
-  color: var(--indicadorDemografic) !important;
-}
-
-.notes {
-  font-family: var(--sans-serif);
-  font-size: 0.85rem;
-  color: var(--dashboard-foreground-muted);
-  padding-top: 2rem;
-}
-
-.legend {
-  display: inline-block;
-  width: 1rem;
-  margin: 0 0.3rem 0.25rem 1rem;
-}
-.daily {
-  border-top: 1.5px #bdbdbd solid;
-}
-.monthly {
-  border-top: 3.2px #4f82de solid;
-}
-.yearly {
-  border-top: 1.5px #000 dashed;
-}
-
-.halo {
-  -webkit-font-smoothing: antialiased;
-  text-shadow:
-    0.5px 0.5px 0.5px #fff,
-    -0.5px -0.5px 0.5px #fff,
-    0.5px -0.5px 0.5px #fff,
-    -0.5px 0.5px 0.5px #fff,
-    0.5px 0.5px 0.5px #fff,
-    0.5px 0.5px 1px #fff,
-    -0.5px -0.5px 1px #fff,
-    0.5px -0.5px 1px #fff,
-    -0.5px 0.5px 1px #fff,
-    0.5px 0.5px 1px #fff,
-    0.5px 0.5px 3px #ffffff33,
-    -0.5px -0.5px 3px #ffffff33,
-    0.5px -0.5px 3px #ffffff33,
-    -0.5px 0.5px 3px #ffffff33,
-    0.5px 0.5px 3px #ffffff33;
-}
-
-#observablehq-footer nav a {
-  background-color: var(--dashboard-background-alt);
-  border: none;
-  box-shadow: 0 0 0.5rem rgba(0, 0, 0, 0.1);
+@media (max-width: 700px) {
+  .explorer > .card {
+    grid-column: 1 / -1;
+  }
+  .card {
+    padding: 16px 12px;
+  }
 }

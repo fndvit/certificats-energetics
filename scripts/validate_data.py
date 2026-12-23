@@ -38,6 +38,7 @@ AGGREGATES = {
 POINTS_COLUMNS = [
     "referencia_cadastral", "MUNDISSEC", "latitud", "longitud",
     "qual_energia", "qual_emissions", "emissions_de_co2", "metres_cadastre",
+    "us_edifici",
 ]
 
 

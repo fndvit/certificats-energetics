@@ -1250,7 +1250,7 @@ def save_data(
     # Already one row per property (keep_latest_per_property), so the points
     # and the aggregates count the same entries. MUNDISSEC lets the region card
     # pick the buildings inside a feature (section, municipality or comarca).
-    dedup_df = certificates[["referencia_cadastral", "MUNDISSEC", "latitud", "longitud", "qual_energia", "qual_emissions", "emissions_de_co2", "metres_cadastre"]].copy()
+    dedup_df = certificates[["referencia_cadastral", "MUNDISSEC", "latitud", "longitud", "qual_energia", "qual_emissions", "emissions_de_co2", "metres_cadastre", "us_edifici"]].copy()
     dedup_df["latitud"] = dedup_df["latitud"].round(6)
     dedup_df["longitud"] = dedup_df["longitud"].round(6)
     str_cols_pts = dedup_df.select_dtypes(include="string").columns
