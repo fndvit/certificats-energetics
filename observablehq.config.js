@@ -1,7 +1,7 @@
 // See https://observablehq.com/framework/config for documentation.
 export default {
   // The app’s title; used in the sidebar and webpage titles.
-  title: 'Certificats Energètics de Catalunya',
+  title: 'Eficiència energètica dels habitatges a Catalunya',
 
   // The pages and sections in the sidebar. If you don’t specify this option,
   // all pages will be listed in alphabetical order. Listing pages explicitly
@@ -10,7 +10,8 @@ export default {
     { name: 'Pàgina inicial', path: '/' },
     { name: 'Eina de decisions', path: 'eina.html' },
     { name: 'Observatori', path: 'observatori.html' },
-    { name: 'Metodologia', path: 'metodologia.html' }
+    { name: 'Metodologia', path: 'metodologia.html' },
+    { name: 'Per què aquest projecte?', path: 'projecte.html' }
   ],
 
   // Content to add to the head of the page, e.g. for a favicon:
@@ -39,7 +40,7 @@ addEventListener("click", (event) => {
     data.sidebar === false
       ? null
       : `<label for="observablehq-sidebar-toggle" class="mobile-nav-bar">
-  <span>Certificats Energètics de Catalunya</span>
+  <span>Eficiència energètica dels habitatges a Catalunya</span>
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
 </label>`,
   // footer: "Built with Observable.", // what to show in the footer (HTML)

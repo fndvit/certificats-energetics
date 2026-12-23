@@ -40,26 +40,30 @@ const provider = (ref) => {
   return urls.get(path).then((src) => ({src}));
 };
 
+// Size in tiles of the picture behind every block, and so the most a block can show per side.
+const MAX_TILES = 6;
+
 /**
- * Draws a decoration block into `host`, destroyed when `invalidation` resolves.
+ * Draws a decoration into `host`, destroyed when `invalidation` resolves.
+ * The host's CSS box sets the size (see `decorations.css`): it's filled with as many whole
+ * tiles as fit, and resizing it adds or removes tiles without changing the others.
  * Pass the `invalidation` of the block that calls this, so a re-run cleans up the old one.
  *
- * @param {HTMLElement} host - Empty element to draw into
- * @param {{rows: number, columns: number, cellSize: number, seed?: string}} placement
+ * @param {HTMLElement} host - Empty element to draw into, with a CSS width and height
+ * @param {object} placement
+ * @param {string} placement.seed - Different for each block, so they don't look the same
+ * @param {'top-left'|'top-right'|'bottom-left'|'bottom-right'} [placement.anchor] - Corner the tiles stay pinned to
  * @param {Promise<void>} invalidation
  */
-export function mountDecoration(host, {rows, columns, cellSize, seed}, invalidation) {
-  // Absolutely positioned hosts are shrink-to-fit; give them the block's exact width.
-  host.style.width = `${columns * cellSize}px`;
+export function mountDecoration(host, {seed, anchor = 'top-left'}, invalidation) {
   const renderer = new TileDecorationRenderer(host, {
     style,
-    rows,
-    columns,
-    cellSize,
+    rows: 'fill',
+    columns: 'fill',
+    maxRows: MAX_TILES,
+    maxColumns: MAX_TILES,
+    anchor,
     options: {provider, seed, loadSalt, onAssetError: (error) => console.warn('Tile decoration', error)}
   });
-  invalidation.then(() => {
-    renderer.destroy();
-    host.style.width = '';
-  });
+  invalidation.then(() => renderer.destroy());
 }

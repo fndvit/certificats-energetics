@@ -41,6 +41,7 @@ npm run deploy     # Deploy to Observable
    - `featureHistogram.js` — `buildFeatureIndex` (lazy, feature id → point rows per level), `featureValues`, `featureHistogram` (A–G counts for qualifications, adaptive p1–p99 bins for emissions) for the region card
    - `observatoriCharts.js` — Static charts of the Observatory; `observatoriExplorer.js` — its explorer (filter bars, timeline, totals, place filters)
    - `buildingTypes.js` — short names for `us_edifici`; `populationRange.js` — two-handle population slider of the Observatory
+   - `decorations.js` — `mountDecoration`: draws tile decorations (`@vit-foundation/gen-tilesets`) from `src/decorations/tileset-ce.zip`. It fills its host's CSS box with whole tiles. To add one: a `<div class="deco">` with `--columns` and `--rows` (up to 6 each), plus `deco--right` to sit beside the text column, and a `mountDecoration` call with its own `seed`
    - `format.js` — Catalan number/date formatting shared by the text pages
    - `colors.js` — `qualifColorScheme`, `emissionsColorScheme`
    - `sliderState.js` — Singleton preserving slider percentile range across level changes
@@ -49,10 +50,11 @@ npm run deploy     # Deploy to Observable
    - `index.md` — Landing page
    - `codi.md` — Project development info (placeholder)
    - `metodologia.md` — Methodology: how the data is treated from download to map, for a general audience
+   - `projecte.md` — Why the project exists, its origin and what the tool is for
    - `observatori.md` — Observatory: a guided story (qualifications, building code, climate zone) followed by a cross-filtered explorer (Mosaic vgplot over DuckDB on `certificats.parquet`). Styled by `dashboard.css`. All figures in the text are computed from the data; section titles that state a finding are fixed text
    - `eina.md` — Decision tool (main interactive page)
 
-4. **Styles**: `site.css` is the global stylesheet: titles and interface in sans (Neue Haas Grotesk), running text in serif (Merriweather), pink accent. The fonts come from the Typekit kit linked in `observablehq.config.js`. `dashboard.css` imports it; `eina.css` doesn't, and is sans throughout. Both import `range-slider.css`.
+4. **Styles**: `site.css` is the global stylesheet: titles and interface in sans (Neue Haas Grotesk), running text in serif (Merriweather), pink accent. The fonts come from the Typekit kit linked in `observablehq.config.js`. `dashboard.css` imports it; `eina.css` doesn't, and is sans throughout. Both import `range-slider.css`. `decorations.css` (imported by `site.css`) sizes and places the tile decorations.
 
 ### Map Architecture
 

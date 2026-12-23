@@ -1,4 +1,4 @@
-# Certificats Energètics de Catalunya
+# Eficiència energètica dels habitatges a Catalunya
 
 ---
 

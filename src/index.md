@@ -41,6 +41,10 @@ sidebar: false
   line-height: 1.7;
 }
 
+.home .home-intro {
+  margin: 1.5rem 0 1rem;
+}
+
 .accent {
   color: var(--accent);
 }
@@ -129,52 +133,83 @@ sidebar: false
   display: none;
 }
 
-/* Tile decorations. Blocks bleed past the 1180px column to the viewport edge;
-   50vw includes the scrollbar, so clip the page horizontally. */
-body {
-  overflow-x: clip;
-}
+/* Tile decorations (shared rules in decorations.css). Blocks bleed past the 1180px column
+   to the viewport edge. */
 
-.home-deco {
-  line-height: 0;
-}
-
-/* Hero: beside the title, flush right; above it when there's no room beside. */
-.home[data-hero="beside"] .home-deco--hero {
-  position: absolute;
-  top: 0;
-  right: calc(50% - 50vw);
-}
-
-.home[data-hero="above"] .home-deco--hero {
-  margin: 1rem calc(50% - 50vw) 0 auto;
-}
-
-.home[data-hero="above"] h1 {
-  margin-top: 1.5rem;
-}
-
-/* Side: a column in the left gutter beside the section; a strip above it when the gutter is too narrow. */
 .home-section {
   position: relative;
 }
 
-.home[data-side="gutter"] .home-deco--side {
-  position: absolute;
-  top: 0;
-  left: calc(50% - 50vw);
+/* Hero: above the title, flush right; beside it when there's room. */
+.home-deco--hero {
+  --columns: 6;
+  --rows: 2;
+  margin: 1rem calc(50% - 50vw) 0 auto;
 }
 
-.home[data-side="strip"] .home-deco--side {
+.home .home-deco--hero + h1 {
+  margin-top: 1.5rem;
+}
+
+@media (min-width: 920px) {
+  .home-deco--hero {
+    position: absolute;
+    top: 0;
+    right: calc(50% - 50vw);
+    width: min(var(--columns) * var(--tile-size), 50% + 50vw - 640px - 24px); /* 640px: the title */
+    margin: 0;
+  }
+
+  .home .home-deco--hero + h1 {
+    margin-top: 4rem;
+  }
+}
+
+/* Eina: a strip above the section; a column in the left gutter when it's wide enough. */
+.home-deco--side {
+  --columns: 4;
+  --rows: 1;
   margin: 60px 0 0 calc(50% - 50vw);
 }
 
-.home[data-side="strip"] .home-deco--side + h2 {
+.home .home-deco--side + h2 {
   margin-top: 24px;
+}
+
+/* Observatori: in the right gutter, level with the bottom of the card. */
+.home-deco--observatori {
+  --columns: 2;
+  --rows: 3;
+  display: none;
+}
+
+@media (min-width: 1412px) {
+  .home-deco--side {
+    --columns: 1;
+    --rows: 4;
+    position: absolute;
+    top: 0;
+    left: calc(50% - 50vw);
+    margin: 0;
+  }
+
+  .home .home-deco--side + h2 {
+    margin-top: 90px;
+  }
+
+  .home-deco--observatori {
+    display: block;
+    position: absolute;
+    bottom: 0;
+    right: calc(50% - 50vw);
+    width: min(var(--columns) * var(--tile-size), 50vw - 50% - 16px);
+  }
 }
 
 /* Bottom: in flow, flush left, sitting on the footer rule. */
 .home-deco--bottom {
+  --columns: 5;
+  --rows: 2;
   margin: 60px 0 0 calc(50% - 50vw);
 }
 
@@ -210,97 +245,56 @@ import {mountDecoration} from './components/decorations.js';
 ```
 
 ```js
-// Decoration layout for the current viewport. Only emits when it changes, so resizing
-// within a breakpoint doesn't redraw the blocks.
-const decoLayout = Generators.observe((notify) => {
-  const home = document.querySelector('.home');
-  const h1 = home.querySelector('h1');
-  let previous;
-  const compute = () => {
-    const vw = document.documentElement.clientWidth;
-    const cell = vw <= 640 ? 48 : vw <= 1100 ? 72 : 100;
-    // Right edge of the title's actual text, so the hero block can sit beside it.
-    const range = document.createRange();
-    range.selectNodeContents(h1);
-    const titleRight = range.getBoundingClientRect().right;
-    const heroColumns = Math.min(6, Math.floor((vw - titleRight - 24) / cell));
-    const layout = {
-      cell,
-      hero: heroColumns >= 3 ? 'beside' : 'above',
-      heroColumns: heroColumns >= 3 ? heroColumns : 6,
-      side: home.getBoundingClientRect().left >= cell + 16 ? 'gutter' : 'strip'
-    };
-    const key = JSON.stringify(layout);
-    if (key !== previous) {
-      previous = key;
-      notify(layout);
-    }
-  };
-  compute();
-  document.fonts.ready.then(compute); // the title's width changes once the web font loads
-  const observer = new ResizeObserver(compute);
-  observer.observe(document.documentElement);
-  return () => observer.disconnect();
-});
-```
-
-```js
-{
-  const home = document.querySelector('.home');
-  const {cell, hero, heroColumns, side} = decoLayout;
-  home.dataset.hero = hero;
-  home.dataset.side = side;
-  const placements = [
-    {id: 'deco-hero', rows: 2, columns: heroColumns, seed: 'hero'},
-    side === 'gutter'
-      ? {id: 'deco-side', rows: 4, columns: 1, seed: 'side'}
-      : {id: 'deco-side', rows: 1, columns: 4, seed: 'side'},
-    {id: 'deco-bottom', rows: 2, columns: 5, seed: 'bottom'}
-  ];
-  for (const {id, ...placement} of placements) {
-    mountDecoration(document.getElementById(id), {...placement, cellSize: cell}, invalidation);
-  }
+for (const [id, anchor] of [
+  ['hero', 'top-right'],
+  ['side', 'top-left'],
+  ['observatori', 'bottom-right'],
+  ['bottom', 'bottom-left']
+]) {
+  mountDecoration(document.getElementById(`deco-${id}`), {seed: id, anchor}, invalidation);
 }
 ```
 
 <div class="home">
-  <div class="home-deco home-deco--hero" id="deco-hero"></div>
-  <h1>Certificats <span class="accent">Energètics</span> de Catalunya</h1>
+  <div class="deco home-deco--hero" id="deco-hero" aria-hidden="true"></div>
+  <h1>Eficiència <span class="accent">energètica</span> dels habitatges a Catalunya</h1>
+  <p class="home-intro">Quines zones necessiten amb més urgència una renovació energètica? Descobreix-ho amb una eina pensada per prendre decisions que redueixin les emissions dels habitatges.</p>
+  <a class="home-link" href="/projecte.html">Per què aquest projecte? →</a>
 
   <div class="home-section">
-    <div class="home-deco home-deco--side" id="deco-side"></div>
+    <div class="deco home-deco--side" id="deco-side" aria-hidden="true"></div>
     <h2>Eina de presa de decisions</h2>
   </div>
-  <p>Presentació de diferents escenaris per tal de facilitar la presa de decisions.</p>
 
   <a class="home-card" href="/eina.html">
     <img src="/images/landingMap.png" alt="Previsualització de l'eina de presa de decisions">
     <div class="home-card-body">
-      <p class="home-card-title">Lorem ipsum dolor sit amet consectetur</p>
-      <p>Facilisi sed mauris aliquam tempus quam massa. Nibh pharetra nunc consectetur vel et nunc pellentesque.</p>
+      <p class="home-card-title">Explora el mapa</p>
+      <p>Identifica on cal actuar primer per reduir les emissions dels habitatges.</p>
     </div>
   </a>
 
-  <h2>Observatori</h2>
-  <p>Com són els immobles certificats de Catalunya, explicat amb gràfics.</p>
+  <div class="home-section">
+    <div class="deco home-deco--observatori" id="deco-observatori" aria-hidden="true"></div>
+    <h2>Observatori</h2>
+    <a class="home-card" href="/observatori.html">
+      <img src="/images/landingDashboard.png" alt="Previsualització de l'observatori">
+      <div class="home-card-body">
+        <p class="home-card-title">Què diuen els certificats dels nostres edificis?</p>
+        <p>Descobreix com es reparteixen les qualificacions i com hi influeixen l'antiguitat de l'edifici i el clima. Després, explora les dades filtrant per territori, ús, motiu o data.</p>
+      </div>
+    </a>
+  </div>
 
-  <a class="home-card" href="/observatori.html">
-    <img src="/images/landingDashboard.png" alt="Previsualització de l'observatori">
-    <div class="home-card-body">
-      <p class="home-card-title">Què diuen els certificats dels nostres edificis?</p>
-      <p>Descobreix com es reparteixen les qualificacions i com hi influeixen l'antiguitat de l'edifici i el clima. Després, explora les dades filtrant per territori, ús, motiu o data.</p>
-    </div>
-  </a>
-
-  <h2>TK TK Metodologia</h2>
+  <h2>Metodologia</h2>
   <div class="home-row">
-    <p>Lorem ipsum dolor sit amet consectetur. At neque <b>volutpat ut tempor egestas erat laoreet netus</b>. Facilisi sed mauris aliquam tempus quam massa. Nibh pharetra nunc consectetur vel et nunc pellentesque. Eget lectus mi at malesuada.</p>
+    <p>D'on surten les dades, com les netegem perquè cada immoble hi compti una sola vegada i com calculem els indicadors i els colors del mapa.</p>
     <a class="home-link" href="/metodologia.html">Llegeix la metodologia →</a>
   </div>
 
-  <div class="home-deco home-deco--bottom" id="deco-bottom"></div>
+  <div class="deco home-deco--bottom" id="deco-bottom" aria-hidden="true"></div>
 
   <div class="home-footer">
-    <p>Si encara teniu dubtes, voleu col·laborar d'una altra manera, o la vostra empresa o organització vol patrocinar la iniciativa, poseu-vos en contacte amb <a href="mailto:pol@fundaciovit.org">pol@fundaciovit.org</a>.</p>
+    <p>Si teniu dubtes, voleu col·laborar d'una altra manera, o la vostra empresa o organització vol patrocinar la iniciativa, poseu-vos en contacte amb <a href="mailto:media@fundaciovit.org">media@fundaciovit.org</a>.</p>
   </div>
 </div>

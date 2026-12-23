@@ -1,0 +1,51 @@
+/* Tile decorations (drawn by components/decorations.js).
+   CSS sets each block's place and size: --columns × --rows is the most tiles it can show,
+   and a box with less room shows fewer whole tiles. No box is wider than its free space,
+   so tiles never reach the text. */
+
+:root {
+  --tile-size: 100px;
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --tile-size: 72px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --tile-size: 48px;
+  }
+}
+
+/* Blocks reach the window's edge, and 100vw includes the scrollbar: clip the few pixels under it */
+body {
+  overflow-x: clip;
+}
+
+.deco {
+  width: calc(var(--columns) * var(--tile-size));
+  height: calc(var(--rows) * var(--tile-size));
+  pointer-events: none;
+}
+
+/* Beside the 640px text column, on pages with a sidebar: flush with the window's right edge,
+   and level with the place in the page where it's written (it has no `top`). */
+.deco--right {
+  /* From the window's edge to the page's content box: the centred body, then the framework's margin */
+  --page-margin: calc(max(0px, (100vw - var(--observablehq-max-width)) / 2) + 2rem);
+  position: absolute;
+  right: calc(0px - var(--page-margin) - var(--observablehq-inset-right));
+  width: clamp(
+    0px,
+    100vw - var(--page-margin) - var(--page-inset) - 640px - 48px,
+    var(--columns) * var(--tile-size)
+  );
+}
+
+@media (max-width: 911px) {
+  .deco--right {
+    display: none;
+  }
+}

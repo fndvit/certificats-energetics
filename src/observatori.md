@@ -71,17 +71,26 @@ const zona = Object.fromEntries(zones.map((d) => [d.zona, d]));
 const totalZones = d3.sum(zones, (d) => d.n);
 ```
 
+```js
+import {mountDecoration} from "./components/decorations.js";
+
+mountDecoration(document.getElementById("deco-titol"), {seed: "observatori-titol", anchor: "top-right"}, invalidation);
+mountDecoration(document.getElementById("deco-final"), {seed: "observatori-final", anchor: "top-right"}, invalidation);
+```
+
+<div class="deco deco--right" id="deco-titol" style="--columns: 5; --rows: 2" aria-hidden="true"></div>
+
 # Observatori
 
-Quines qualificacions tenen els immobles certificats de Catalunya, i què hi influeix? Aquesta pàgina resumeix les dades de <strong class="variable">${fmt(stats.per_property)}</strong> immobles, actualitzades el <strong class="variable">${dataCa(stats.run_date)}</strong>, i et deixa explorar-les pel teu compte.
+Aquest observatori presenta les dades de <strong class="variable">${fmt(stats.per_property)}</strong> certificats energètics, actualitzades el <strong class="variable">${dataCa(stats.run_date)}</strong>, d'edificis i habitatges de Catalunya, que ja recull l'actual [Observatori de la Certificació d'Eficiència Energètica d'Edificis](https://icaen.gencat.cat/ca/lenergia/usos-de-lenergia/antic/page/observatoris-del-parc-dedificis-de-catalunya/observatori-de-la-certificacio-deficiencia-energetica-dedificis) de l'Institut Català de l'Energia (ICAEN). Les hem reorganitzat i visualitzat d'una altra manera per ajudar a entendre com és el parc d'edificis català: quanta energia consumeix, quant contamina i on hi ha més marge de millora.
 
-Cada immoble hi compta una sola vegada, amb el seu certificat vàlid més recent. No és un cens de tots els edificis, sinó dels que han necessitat un certificat, sobretot per vendre's o llogar-se. [Llegeix la metodologia →](/metodologia.html)
+Cada immoble hi compta una sola vegada, amb el seu certificat vàlid més recent. No és un cens de tots els edificis, sinó dels que han necessitat un certificat, sobretot per vendre's o llogar-se.
 
 <p class="carregant" role="status">S'estan carregant les dades de tots els immobles. Pot trigar uns segons…</p>
 
 ## Vuit de cada deu immobles tenen una <span class="lletra-e">E</span>, una <span class="lletra-f">F</span> o una <span class="lletra-g">G</span>
 
-Cada certificat porta dues lletres, de la A (la millor) a la G (la pitjor): una pel consum d'energia i una altra per les emissions de CO₂. En energia, el <strong class="variable">${quota(energia, [5, 7])}</strong> dels immobles tenen una de les tres pitjors lletres, i només el <strong class="variable">${quota(energia, [1, 3])}</strong>, una de les tres millors. En emissions, les tres pitjors sumen el <strong class="variable">${quota(emissions, [5, 7])}</strong>.
+Cada certificat porta dues lletres, de la A (la millor) a la G (la pitjor): una pel consum d'energia i una altra per les emissions de CO₂. En energia, el <strong class="variable">${quota(energia, [5, 7])}</strong> dels immobles tenen una de les tres pitjors lletres, i només el <strong class="variable">${quota(energia, [1, 3])}</strong>, una de les tres millors. En emissions, les tres pitjors sumen el <strong class="variable">${quota(emissions, [5, 7])}</strong>. La lletra E és, de molt, la més habitual en totes dues qualificacions. Això vol dir que el parc d'edificis català té un gran marge de millora.
 
 <figure class="observatori-figure">
   <div class="observatori-parella">
@@ -116,6 +125,8 @@ El canvi no és gradual. Amb les dues primeres normes, les del 1979 i el 1987, l
 La normativa divideix el territori en zones climàtiques: la lletra indica com és de fred l'hivern (de la B, més suau, a la E, més fred) i el número, com és de calorós l'estiu. El <strong class="variable">${pct(zona.C2.n, totalZones)}</strong> dels immobles certificats són a la zona C2, que inclou Barcelona i bona part de la costa.
 
 Els immobles de la zona més freda, la E1, emeten de mitjana un <strong class="variable">${pct(zona.E1.emissions - zona.B3.emissions, zona.B3.emissions)}</strong> més per metre quadrat que els de la més suau, la B3, que només té ${zona.B3.municipis} municipis, entre els quals Tarragona, Tortosa i Amposta. Això no vol dir que tinguin pitjors lletres: [el càlcul de la qualificació té en compte la zona climàtica](https://www.miteco.gob.es/ca/energia/eficiencia/certificacion-energetica/real-decreto-390-2021.html). Si convertim les lletres d'energia en números (A = 1 … G = 7), la mitjana de la zona E1 és <strong class="variable">${dec(zona.E1.qual)}</strong> i la de la B3, <strong class="variable">${dec(zona.B3.qual)}</strong>.
+
+Per comparar municipis amb justícia cal comparar-los amb la seva pròpia zona climàtica. Els que queden clarament a la dreta de la mitjana de la seva zona tenen edificis que contaminen més del que caldria esperar pel clima, i són candidats a prioritzar en polítiques de rehabilitació.
 
 ```js
 const poblacioInput = populationRange(d3.extent(municipisClima, (d) => d.poblacio), {label: "Municipis", from: 2000});
@@ -154,9 +165,15 @@ const municipisVisibles = municipisClima.filter((d) => d.poblacio >= poblacioInt
   <figcaption>${municipisVisibles.length === 1 ? "Es mostra 1 municipi" : `Es mostren ${fmt(municipisVisibles.length)} municipis`}. L'eix i la mida dels cercles s'adapten als municipis que es mostren. Els municipis petits poden tenir valors extrems perquè hi ha pocs immobles certificats.</figcaption>
 </figure>
 
-## Explora les dades
+## Observatori interactiu
 
 Clica una barra per filtrar per aquella categoria, o més d'una amb la tecla Ctrl (⌘ al Mac). A la línia temporal, arrossega per triar un període. Tots els gràfics s'actualitzen alhora.
+
+- **Qualificacions.** La majoria d'immobles tenen una E, i les A i B són minoritàries. Filtra per territori per veure si una zona està per sobre o per sota de la tendència general.
+- **Ús de l'edifici.** La gran majoria són pisos en blocs d'habitatges.
+- **Motiu del certificat.** Sobretot vendre o llogar, quan és obligatori. Per tant, les dades mostren sobretot els habitatges que han passat pel mercat.
+- **Normativa de construcció.** La majoria són anteriors al 1979, quan encara no hi havia normativa d'aïllament tèrmic. Això explica bona part de les baixes qualificacions.
+- **Evolució temporal.** Des del 2017 es fan uns 10.000 certificats al mes, amb una caiguda clara el 2020, durant la pandèmia.
 
 ```js
 // Table behind the explorer, and a view for the emissions letters without the properties that have none
@@ -225,6 +242,8 @@ const ordreNormativa = [...NORMATIVES, "Altres"].map((d) => codeOf("normativa", 
   </div>
 </div>
 <p class="explorer-nota">En total, ${fmt(stats.missing_qual_emissions)} immobles no tenen qualificació d'emissions. No apareixen en el gràfic de qualificació d'emissions, però sí en els altres.</p>
+
+<div class="deco deco--right" id="deco-final" style="--columns: 4; --rows: 2; margin-top: 4rem" aria-hidden="true"></div>
 
 ## Continua explorant
 
