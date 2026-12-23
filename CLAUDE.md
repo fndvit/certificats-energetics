@@ -22,7 +22,7 @@ npm run deploy     # Deploy to Observable
 ### Data Flow
 
 1. **Raw data** in `src/data/` (generated weekly by `.github/workflows/data-processing.yml`):
-   - `certificats-points.parquet` — Individual certificates with coordinates, qualifications and `MUNDISSEC` (used to find the properties inside a clicked feature)
+   - `certificats-points.parquet` — Individual certificates with coordinates, qualifications, `MUNDISSEC` (used to find the properties inside a clicked feature) and `us_edifici` (building type, a code of `labels.json`, shown in the window that opens when clicking a point)
    - Aggregated JSON by level: `seccen_aggregates.json` (census sections), `mun_aggregates.json` (municipalities), `com_aggregates.json` (regions)
    - Aggregates and points are **deduplicated per property** (latest valid certificate, `assign_property_key` / `keep_latest_per_property` in `scripts/data_processing.py`), so the choropleth and the cluster map count the same entries. Rules are documented in `assign_property_key` and explained in plain language in `src/metodologia.md`; each run's counts go to `dedup_stats.json`, which that page loads.
    - Census sections (`MUNDISSEC`) come from a spatial join of the API's `latitud`/`longitud`. The API's `utm_x`/`utm_y` are only cross-checked: the portal published them without their decimal point in December 2026, which emptied that week's data.
@@ -39,6 +39,9 @@ npm run deploy     # Deploy to Observable
    - `mapHelpers.js` — `getHoveredInfo`, `getRegionCardData`, `getTickColor`, etc.
    - `indicatorsMeta.js` — `emissionsIndicatorsMeta` (qualifications first; `[0]` is the default), `socEcIndicatorsMeta`; each buildings indicator has a `histogram` entry naming its per-property source
    - `featureHistogram.js` — `buildFeatureIndex` (lazy, feature id → point rows per level), `featureValues`, `featureHistogram` (A–G counts for qualifications, adaptive p1–p99 bins for emissions) for the region card
+   - `observatoriCharts.js` — Static charts of the Observatory; `observatoriExplorer.js` — its explorer (filter bars, timeline, totals, place filters)
+   - `buildingTypes.js` — short names for `us_edifici`; `populationRange.js` — two-handle population slider of the Observatory
+   - `format.js` — Catalan number/date formatting shared by the text pages
    - `colors.js` — `qualifColorScheme`, `emissionsColorScheme`
    - `sliderState.js` — Singleton preserving slider percentile range across level changes
 
@@ -46,8 +49,10 @@ npm run deploy     # Deploy to Observable
    - `index.md` — Landing page
    - `codi.md` — Project development info (placeholder)
    - `metodologia.md` — Methodology: how the data is treated from download to map, for a general audience
-   - The Observatory dashboard is archived at `archive/observatori.md` (outside `src/`, so it isn't built). To restore it, move it back to `src/`; its relative paths (`./data/`, `./components/`, `./dashboard.css`) assume it lives there.
+   - `observatori.md` — Observatory: a guided story (qualifications, building code, climate zone) followed by a cross-filtered explorer (Mosaic vgplot over DuckDB on `certificats.parquet`). Styled by `dashboard.css`. All figures in the text are computed from the data; section titles that state a finding are fixed text
    - `eina.md` — Decision tool (main interactive page)
+
+4. **Styles**: `site.css` is the global stylesheet: titles and interface in sans (Neue Haas Grotesk), running text in serif (Merriweather), pink accent. The fonts come from the Typekit kit linked in `observablehq.config.js`. `dashboard.css` imports it; `eina.css` doesn't, and is sans throughout. Both import `range-slider.css`.
 
 ### Map Architecture
 

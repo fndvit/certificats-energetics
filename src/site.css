@@ -4,6 +4,63 @@
 @import url('observablehq:theme-air.css');
 @import url('./mobile-nav.css');
 
+/* Type: titles and interface in sans, running text in serif, as in catalunya-en-dades.
+   The fonts come from the Typekit kit loaded in observablehq.config.js. */
+:root {
+  --sans-serif: 'neue-haas-grotesk-display', 'Helvetica Neue', Arial, sans-serif;
+  --serif: merriweather, Georgia, serif;
+  --accent: #df2d5f;
+  --theme-foreground-focus: var(--accent); /* links, inputs, table of contents */
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+figcaption,
+label,
+table {
+  font-family: var(--sans-serif);
+}
+
+#observablehq-main > h1 {
+  margin-bottom: 1.5rem;
+  font-size: clamp(3rem, 8vw, 4.2rem);
+  font-weight: 700;
+  line-height: 1;
+  color: #313539;
+}
+
+#observablehq-main > h2 {
+  margin-top: 4rem;
+  margin-bottom: 0.75rem;
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #58595a;
+}
+
+main p,
+main li {
+  font-family: var(--serif);
+  font-size: 1rem;
+  font-weight: 300;
+  line-height: 1.8rem;
+}
+
+main p b,
+main p strong {
+  font-weight: 700; /* not "bolder", which from 300 only reaches 400 */
+}
+
+/* Figures and dates computed from the data */
+.variable {
+  color: var(--accent);
+  font-weight: 700;
+}
+
 @media (min-width: 601px) {
   /* Closed, the sidebar leaves a 2rem strip that fills the page's own margin.
      Keep the same 3rem gap as when it's open (the framework's open rules are more
@@ -19,4 +76,10 @@
   #observablehq-sidebar-toggle:indeterminate ~ #observablehq-center {
     --observablehq-inset-left: calc(200px + 1rem);
   }
+}
+
+
+/* No previous/next page buttons */
+#observablehq-footer nav {
+  display: none;
 }

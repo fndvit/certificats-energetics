@@ -37,8 +37,8 @@ sidebar: false
 .home p {
   max-width: 778px;
   margin: 0;
-  font-size: 20px;
-  line-height: normal;
+  font-size: 18px;
+  line-height: 1.7;
 }
 
 .accent {
@@ -50,10 +50,6 @@ sidebar: false
   align-items: center;
   justify-content: space-between;
   gap: 2rem;
-}
-
-.home-row--intro {
-  margin-top: 50px;
 }
 
 .home a.home-link {
@@ -98,7 +94,10 @@ sidebar: false
 
 .home .home-card-title {
   max-width: none;
+  font-family: var(--sans-serif);
+  font-size: 20px;
   font-weight: bold;
+  line-height: normal;
   color: var(--accent);
 }
 
@@ -268,11 +267,6 @@ const decoLayout = Generators.observe((notify) => {
   <div class="home-deco home-deco--hero" id="deco-hero"></div>
   <h1>Certificats <span class="accent">Energètics</span> de Catalunya</h1>
 
-  <div class="home-row home-row--intro">
-    <p>És una iniciativa per <b>reimaginar la visualització de dades obertes de l'administració catalana</b> fent servir l'<em>Observable Framework</em>.</p>
-    <a class="home-link" href="/codi.html">Dona-li una ullada al codi →</a>
-  </div>
-
   <div class="home-section">
     <div class="home-deco home-deco--side" id="deco-side"></div>
     <h2>Eina de presa de decisions</h2>
@@ -287,7 +281,18 @@ const decoLayout = Generators.observe((notify) => {
     </div>
   </a>
 
-  <h2>TKTK Per què?</h2>
+  <h2>Observatori</h2>
+  <p>Com són els immobles certificats de Catalunya, explicat amb gràfics.</p>
+
+  <a class="home-card" href="/observatori.html">
+    <img src="/images/landingDashboard.png" alt="Previsualització de l'observatori">
+    <div class="home-card-body">
+      <p class="home-card-title">Què diuen els certificats dels nostres edificis?</p>
+      <p>Descobreix com es reparteixen les qualificacions i com hi influeixen l'antiguitat de l'edifici i el clima. Després, explora les dades filtrant per territori, ús, motiu o data.</p>
+    </div>
+  </a>
+
+  <h2>TK TK Metodologia</h2>
   <div class="home-row">
     <p>Lorem ipsum dolor sit amet consectetur. At neque <b>volutpat ut tempor egestas erat laoreet netus</b>. Facilisi sed mauris aliquam tempus quam massa. Nibh pharetra nunc consectetur vel et nunc pellentesque. Eget lectus mi at malesuada.</p>
     <a class="home-link" href="/metodologia.html">Llegeix la metodologia →</a>

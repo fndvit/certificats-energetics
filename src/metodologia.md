@@ -4,10 +4,9 @@ toc: true
 ---
 
 ```js
+import {fmt, pct, dataCa} from "./components/format.js";
+
 const stats = await FileAttachment("./data/dedup_stats.json").json();
-const fmt = (n) => (n ?? 0).toLocaleString("ca-ES");
-const pct = (n, d) => d ? `${((100 * n) / d).toLocaleString("ca-ES", {maximumFractionDigits: 1})} %` : "—";
-const dataCa = (iso) => new Date(iso).toLocaleDateString("ca-ES", {day: "numeric", month: "long", year: "numeric"});
 ```
 
 ```js
@@ -83,15 +82,13 @@ function classesFigure(width) {
 
 <style>
 .recompte { margin: 1rem 0 1.5rem; max-width: 640px; }
-.recompte-llegenda { list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 14px; color: var(--theme-foreground-muted); }
-.recompte-llegenda li { display: flex; align-items: baseline; gap: 0.5rem; margin: 0.15rem 0; }
+.recompte-llegenda { list-style: none; padding: 0; margin: 0.5rem 0 0; color: var(--theme-foreground-muted); }
+.recompte-llegenda li { font: 400 14px/1.5 var(--sans-serif); display: flex; align-items: baseline; gap: 0.5rem; margin: 0.15rem 0; }
 .recompte-llegenda strong { color: var(--theme-foreground); font-weight: 600; }
 .recompte-swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; transform: translateY(1px); }
 .classes { margin: 1rem 0 1.5rem; max-width: 640px; }
 .classes figcaption { margin-top: 0.5rem; font-size: 14px; color: var(--theme-foreground-muted); }
-.variable { color: var(--accent, #df2d5f); font-weight: 700; }
-#observablehq-toc { --theme-foreground-focus: var(--accent, #df2d5f); }
-#observablehq-main h2 { font-size: 20px; }
+#observablehq-main > h2 { margin-top: 2.5rem; margin-bottom: 0.5rem; font-size: 20px; }
 </style>
 
 # Metodologia
