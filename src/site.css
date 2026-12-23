@@ -3,6 +3,7 @@
 @import url('observablehq:default.css');
 @import url('observablehq:theme-air.css');
 @import url('./mobile-nav.css');
+@import url('./decorations.css');
 
 /* Type: titles and interface in sans, running text in serif, as in catalunya-en-dades.
    The fonts come from the Typekit kit loaded in observablehq.config.js. */
@@ -51,7 +52,9 @@ main li {
 }
 
 main p b,
-main p strong {
+main p strong,
+main li b,
+main li strong {
   font-weight: 700; /* not "bolder", which from 300 only reaches 400 */
 }
 
@@ -66,7 +69,8 @@ main p strong {
      Keep the same 3rem gap as when it's open (the framework's open rules are more
      specific, so they still win). */
   #observablehq-sidebar-toggle ~ #observablehq-center {
-    padding-left: 3rem;
+    --page-inset: 3rem; /* also read by decorations.css */
+    padding-left: var(--page-inset);
   }
 }
 
@@ -75,6 +79,7 @@ main p strong {
   #observablehq-sidebar-toggle:checked ~ #observablehq-center,
   #observablehq-sidebar-toggle:indeterminate ~ #observablehq-center {
     --observablehq-inset-left: calc(200px + 1rem);
+    --page-inset: var(--observablehq-inset-left);
   }
 }
 

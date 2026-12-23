@@ -89,7 +89,34 @@ function classesFigure(width) {
 .classes { margin: 1rem 0 1.5rem; max-width: 640px; }
 .classes figcaption { margin-top: 0.5rem; font-size: 14px; color: var(--theme-foreground-muted); }
 #observablehq-main > h2 { margin-top: 2.5rem; margin-bottom: 0.5rem; font-size: 20px; }
+
+/* Tiles at the foot of the index (the framework's table of contents), as wide as it is and
+   shown only when it is. Hidden on short windows, where they would cover its links. */
+.deco--index {
+  --tile-size: 64px;
+  --columns: 3;
+  --rows: 3;
+  display: none;
+  position: fixed;
+  bottom: 0;
+  right: calc(max(0rem, (100% - var(--observablehq-max-width)) / 2) + 1rem);
+}
+@media (min-width: calc(640px + 5rem + 192px)) and (min-height: 600px) {
+  .deco--index { display: block; }
+}
+@media (min-width: calc(640px + 6rem + 272px)) and (max-width: calc(640px + 7rem + 272px + 191px)) {
+  #observablehq-sidebar-toggle:checked ~ #observablehq-center .deco--index,
+  #observablehq-sidebar-toggle:indeterminate ~ #observablehq-center .deco--index { display: none; }
+}
 </style>
+
+```js
+import {mountDecoration} from "./components/decorations.js";
+
+mountDecoration(document.getElementById("deco-index"), {seed: "metodologia-index", anchor: "bottom-right"}, invalidation);
+```
+
+<div class="deco deco--index" id="deco-index" aria-hidden="true"></div>
 
 # Metodologia
 
